@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0F3D33">
 <!-- The app may only talk to your own Saku database (and load fonts). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://gcmfautarevfcpkoijka.supabase.co; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'; img-src 'self' blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://gcmfautarevfcpkoijka.supabase.co; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'; img-src 'self' blob:">
 <title>Saku</title>
 <!-- These lines let the phone install Saku like a normal app. -->
 <link rel="manifest" href="manifest.json">
@@ -116,7 +116,7 @@ details{padding:8px 0;font-size:14px;color:var(--soft)}details table{width:100%;
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-28.7';
+const VERSION = '2026-12-28.8';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -151,9 +151,9 @@ async function photo(method, path, body) {
 }
 async function api(path, options = {}) {
   await freshPass();
-  const r = await fetch(URL_ + '/rest/v1/' + path, { ...options, headers: { apikey: KEY, Authorization: 'Bearer ' + session.access, 'Content-Type': 'application/json', Prefer: 'return=representation' } });
+  const r = await fetch(URL_ + '/rest/v1/' + path, { ...options, headers: { apikey: KEY, Authorization: 'Bearer ' + session.access, 'Content-Type': 'application/json', Prefer: options.headers === 'ignore' ? 'resolution=ignore-duplicates,return=minimal' : 'return=representation' } });
   if (!r.ok) throw new Error('Saku database said no (' + r.status + ')');
-  return r.json();
+  const text = await r.text(); return text ? JSON.parse(text) : null;
 }
 
 function signIn(message) {
@@ -183,20 +183,30 @@ const ICON = {
   orders: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>', bike: '<path d="M3 6h11v10H3zM14 9h4l3 4v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
   spend: '<path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2"/>', biz: '<path d="M4 21V7l8-4 8 4v14M9 21v-5h6v5M8 10h.01M12 10h.01M16 10h.01"/>',
   who: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>', backup: '<path d="M12 4v11M7 11l5 5 5-5M4 20h16"/>',
-  more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', plus: '<path d="M12 5v14M5 12h14"/>', earn: '<path d="M4 17l6-6 4 4 6-8M15 7h5v5"/>'
+  bill: '<path d="M12 3a6 6 0 016 6v4l2 3H4l2-3V9a6 6 0 016-6zM10 19a2 2 0 004 0"/>', file: '<path d="M7 3h8l4 4v14H7zM15 3v5h4M10 13h6M10 17h6"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', plus: '<path d="M12 5v14M5 12h14"/>', earn: '<path d="M4 17l6-6 4 4 6-8M15 7h5v5"/>'
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
-const PAGES = [['home', 'Dashboard', 'Home', 'home'], ['pay', 'Pay merchants', 'Pay', 'pay'], ['orders', 'Orders', 'Orders', 'orders'], ['spend', 'Spending', 'Spending', 'spend'],
-  ['deliveries', 'Deliveries', '', 'bike'], ['biz', 'Businesses', '', 'biz'], ['who', 'Who is this?', '', 'who'], ['backup', 'Backup', '', 'backup']];
-const page = () => { const p = location.hash.slice(1); return p === 'more' || PAGES.some(x => x[0] === p) ? p : 'home'; };
+const ALL_PAGES = [['home', 'Dashboard', 'Home', 'home'], ['pay', 'Pay merchants', 'Pay', 'pay'], ['orders', 'Orders', 'Orders', 'orders'], ['spend', 'Spending', 'Spending', 'spend'],
+  ['deliveries', 'Deliveries', '', 'bike'], ['biz', 'Businesses', '', 'biz'], ['who', 'Who is this?', '', 'who'], ['backup', 'Backup', '', 'backup'],
+  ['household', 'Household', '', 'home'], ['bills', 'Bills', '', 'bill'], ['statements', 'Statements', '', 'file'], ['family', 'Family', '', 'who']];
+// Family members get a smaller menu: their own spending and the household list.
+const pages = () => isOwner() ? ['home', 'pay', 'orders', 'spend', 'household', 'bills', 'deliveries', 'biz', 'who', 'statements', 'family', 'backup'].map(id => ALL_PAGES.find(p => p[0] === id))
+  : [['spend', 'My spending', 'Mine', 'spend'], ['household', 'Household', 'Home', 'home']];
+const page = () => { const p = location.hash.slice(1); return p === 'more' || pages().some(x => x[0] === p) ? p : pages()[0][0]; };
 
 async function load() {
   if (!session) return signIn();
   try {
-    if (!(await api('rpc/is_owner', { method: 'POST', body: '{}' }))) return signIn('This login is not set up as the owner yet (run update_4.sql).');
-    const names = Object.keys(TABLES);
+    let role = await api('rpc/my_role', { method: 'POST', body: '{}' }).catch(() => null);
+    const v8 = role !== null;                       // false until update_8.sql is run
+    if (!v8) role = (await api('rpc/is_owner', { method: 'POST', body: '{}' })) ? 'owner' : 'none';
+    if (role === 'none') return signIn('This login has not been added to Saku yet.');
+    const owner = role === 'owner';
+    const names = owner ? Object.keys(TABLES).filter(t => v8 || !['bills', 'family_members', 'push_subs'].includes(t)) : ['expenses'];
     const lists = await Promise.all(names.map(everything));
-    const d = Object.fromEntries(names.map((n, i) => [n, lists[i]]));
+    const d = { merchants: [], orders: [], payments: [], payees: [], deliveries: [], expenses: [], capture_status: [], bills: [], family_members: [], push_subs: [], household: [], role, v8 };
+    names.forEach((n, i) => d[n] = lists[i]);
+    if (v8) d.household = await api('rpc/household_items', { method: 'POST', body: '{}' });
     d.hasPaidBy = await api('expenses?select=paid_by&limit=1').then(() => true, () => false);
     db = d;
     unpaid = d.orders.filter(o => !o.paid_at);
@@ -277,7 +287,7 @@ const group = (rows, key, val) => rows.reduce((a, r) => (a[key(r)] = (a[key(r)] 
 const spendLine = s => line(s.type === 'Delivery' ? 'bike' : 'spend', esc(s.who),
   [[shortDate(s.day), BUCKETS[s.bucket] || s.bucket, s.type !== 'Not set' && s.type, PAID_BY[s.by]].filter(Boolean).map(esc).join(' · '),
     s.order ? 'Order ' + s.order : ''], money(s.amount),
-  s.x && !s.x.source_id ? `<div class="links">${s.x.receipt_path ? `<button class="light" data-see="${s.x.id}">Receipt</button>` : ''}<button class="light" data-del="${s.x.id}">Delete</button></div>` : '');
+  s.x ? `<div class="links">${s.x.receipt_path ? `<button class="light" data-see="${s.x.id}">Receipt</button>` : ''}${['personal', 'household'].includes(s.x.bucket) ? `<button class="light" data-move="${s.x.id}:${s.x.bucket === 'personal' ? 'household' : 'personal'}">${s.x.bucket === 'personal' ? 'To household' : 'To personal'}</button>` : ''}${!s.x.source_id ? `<button class="light" data-del="${s.x.id}">Delete</button>` : ''}</div>` : '');
 
 // one line per shop, with its PayNow number and a Mark paid button
 function payRows(f, list) {
@@ -344,10 +354,10 @@ const SCREENS = {
     const months = [...new Set([f.today.slice(0, 7), ...f.spending.map(x => x.day.slice(0, 7))])].sort().reverse();
     if (view.month === null) view.month = months[0];
     const opt = (list, chosen) => list.map(([v, t]) => `<option value="${v}" ${v === chosen ? 'selected' : ''}>${esc(t)}</option>`).join('');
-    return title('Spending', addButton()) + `<div class="filters">
+    return title(isOwner() ? 'Spending' : 'My spending', addButton()) + `<div class="filters">
       <input data-view="find" placeholder="Search shop or type" value="${esc(view.find)}">
       <select data-view="month" aria-label="Month">${opt([['', 'All months'], ...months.map(m => [m, new Date(m + '-15').toLocaleDateString('en-SG', { month: 'long', year: 'numeric' })])], view.month)}</select>
-      <select data-view="bucket" aria-label="Who it is for">${opt([['', 'Everyone'], ...Object.entries(BUCKETS)], view.bucket)}</select>
+      <select data-view="bucket" aria-label="Who it is for">${opt([['', 'Everyone'], ...Object.entries(BUCKETS).filter(([v]) => isOwner() || v === 'personal' || v === 'household')], view.bucket)}</select>
       <select data-view="by" aria-label="Paid by">${opt([['', 'Any payment'], ...Object.entries(PAID_BY)], view.by)}</select></div>
       <div id="list">${SCREENS.spendList(f)}</div>`;
   },
@@ -372,7 +382,7 @@ const SCREENS = {
     const other = sum(rows('pickngo').filter(x => x.type !== 'Delivery'), x => x.amount);
     return title('Businesses') + tabs('period', [['today', 'Today'], ['week', '7 days'], ['month', 'This month'], ['all', 'All']]) + `<div class="grid">
       ${card('Pick &amp; Go SG', stat('Food sales', money(t.sales)) + stat('Commission earned', money(t.earned)) + stat('Delivery gain or loss', money(t.gain)) + stat('Other business spending', money(other)) + stat('Left over', money(t.earned + t.gain - other)))}
-      ${card('Evertop debt', debt + '<small>Counts only orders recorded in Saku and marked paid. Payments earlier in 2026 are not loaded yet, so the real balance should be lower.</small>')}
+      ${card('Evertop debt', debt + '<small>Counts only orders recorded in Saku and marked paid. Orders from earlier in 2026 are not in Saku, so the real balance should be lower.</small>')}
       ${simple('Super Shuttle', 'supershuttle')}${simple('PantryChef', 'pantrychef')}${simple('Household', 'household')}${simple('Personal', 'personal')}</div>
       <small>Saku does not capture Super Shuttle or PantryChef income yet.</small>`;
   },
@@ -380,7 +390,7 @@ const SCREENS = {
     const opts = `<option value="">Choose…</option>` + Object.entries(PAYEE_KINDS).filter(([k]) => k !== 'merchant').map(([k, t]) => `<option value="${k}">${t}</option>`).join('') +
       `<optgroup label="A food shop">${db.merchants.map(m => `<option value="merchant:${m.id}">${esc(m.name)}</option>`).join('')}</optgroup>`;
     const ask = (payee, note, amount) => `<div class="row"><div class="ic">${icon('who')}</div><div class="lead"><b>${esc(payee)}</b><small>${note}</small><select data-payee="${esc(payee)}" aria-label="Who is ${esc(payee)}">${opts}</select></div><div class="amt">${amount}</div></div>`;
-    const names = [...new Set(f.unknown.map(p => p.payee))];
+    const names = Object.entries(group(f.unknown, p => p.payee, p => p.amount)).sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 60);
     const unknown = names.map(n => { const l = f.unknown.filter(p => p.payee === n); return ask(n, `${l.length} payment(s), last on ${shortDate(sgDay(l.map(p => p.paid_at).sort().pop()))}`, money(sum(l, p => p.amount))); }).join('');
     const known = db.payees.map(y => ask(y.payee, 'Now: ' + esc(y.kind === 'merchant' && f.shopOf[y.merchant_id] ? f.shopOf[y.merchant_id].name : PAYEE_KINDS[y.kind] || y.kind) + '. Choose again to change.', '')).join('');
     return title('Who is this?') + `<small>Choose once. Saku remembers the name for next time.</small><div class="grid">
@@ -392,26 +402,278 @@ const SCREENS = {
       <div class="row"><small id="last-backup">${lastBackup()}</small></div>`) + '<small>Keep these files private. Never upload them to GitHub.</small>';
   },
   more() {
-    return title('More') + card('Menu', PAGES.filter(p => !p[2]).map(p => `<a class="row" href="#${p[0]}" style="color:inherit;text-decoration:none"><div class="ic">${icon(p[3])}</div><div class="lead"><b>${p[1]}</b></div></a>`).join('')) +
+    return title('More') + (isOwner() ? card('Menu', pages().filter(p => !p[2]).map(p => `<a class="row" href="#${p[0]}" style="color:inherit;text-decoration:none"><div class="ic">${icon(p[3])}</div><div class="lead"><b>${p[1]}</b></div></a>`).join('')) : '') + SCREENS.account() +
       `<button class="light" id="out">Sign out</button><small>Version ${VERSION}</small>`;
   }
 };
+
+// ========== Phase 2: family, household, bills, statements, notifications, receipt reading ==========
+const isOwner = () => db ? db.role === 'owner' : true;
+const myId = () => { try { return JSON.parse(atob(session.access.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub; } catch (e) { return ''; } };
+// Talks to the Saku helper on Supabase (saku_function.ts). It holds the secrets.
+async function helper(body) {
+  await freshPass();
+  const r = await fetch(URL_ + '/functions/v1/saku', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + session.access, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'The Saku helper is not set up yet (' + r.status + ')');
+  return j;
+}
+const notReady = () => '<div class="warn">Run update_8.sql first, then tap Refresh.</div>';
+
+async function readReceipt(file, el) {
+  el('note').textContent = 'Reading the receipt…';
+  try {
+    const small = await shrink(file);
+    const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(small); });
+    const got = await helper({ action: 'read', image: data });
+    // only fill boxes you have not typed in
+    if (got.amount > 0 && !el('amount').value) el('amount').value = Number(got.amount).toFixed(2);
+    if (got.vendor && !el('vendor').value) el('vendor').value = String(got.vendor).slice(0, 80);
+    if (KINDS.includes(got.category) && !el('kind').value) el('kind').value = got.category;
+    if (/^\d{4}-\d\d-\d\d$/.test(got.date) && got.date <= sgDay(Date.now())) el('date').value = got.date;
+    el('note').textContent = 'Read from the photo. Please check the amount, shop and date before saving.';
+  } catch (err) { el('note').textContent = 'Photo added. Not read: ' + err.message + '.'; }
+}
+
+// ---------- Bills ----------
+const REPEATS = { monthly: 'Every month', yearly: 'Every year', once: 'One time' };
+// Next due date, keeping the same day of the month (31 Jan goes to 28 Feb, then 31 Mar).
+function nextDue(b) {
+  const [y, m] = b.due_date.split('-').map(Number);
+  const month = b.repeats === 'yearly' ? m + 12 : m + 1;
+  const day = b.due_day || +b.due_date.slice(8);
+  const last = new Date(Date.UTC(y, month, 0)).getUTCDate();
+  return new Date(Date.UTC(y, month - 1, Math.min(day, last))).toISOString().slice(0, 10);
+}
+function addBill() {
+  sheet.innerHTML = `<form><h1>Add bill</h1>
+    <label>Bill<input id="b-name" list="b-names" maxlength="60" required><datalist id="b-names"><option>SP Group (electricity and water)</option><option>M1 phone</option><option>Home broadband</option><option>Town council charges</option><option>Insurance</option><option>School fees</option></datalist></label>
+    <label>Amount (S$, leave empty if it changes)<input id="b-amount" type="number" step="0.01" min="0.01" inputmode="decimal"></label>
+    <label>Next due date<input id="b-date" type="date" required></label>
+    <label>How often<select id="b-rep">${Object.entries(REPEATS).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>
+    <div class="warn" id="b-err" hidden></div>
+    <div class="two"><button type="button" class="light" id="b-cancel">Cancel</button><button>Save</button></div></form>`;
+  const el = id => document.getElementById('b-' + id);
+  el('cancel').onclick = () => sheet.close();
+  sheet.querySelector('form').onsubmit = async ev => {
+    ev.preventDefault();
+    try {
+      await api('bills', { method: 'POST', body: JSON.stringify({ name: el('name').value.trim(), amount: el('amount').value ? +el('amount').value : null,
+        due_date: el('date').value, due_day: +el('date').value.slice(8), repeats: el('rep').value }) });
+      sheet.close(); load();
+    } catch (err) { el('err').textContent = 'Not saved: ' + err.message; el('err').hidden = false; }
+  };
+  sheet.showModal();
+}
+
+// ---------- Notifications ----------
+const fromKey = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
+async function notifyOn() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error('This browser cannot do notifications. On iPhone, install Saku to the Home Screen first');
+  if (await Notification.requestPermission() !== 'granted') throw new Error('Notifications were not allowed. Turn them on for this site in your browser settings');
+  const { key } = await helper({ action: 'key' });
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromKey(key) });
+  const j = sub.toJSON();
+  if (!db.push_subs.some(x => x.endpoint === j.endpoint))
+    await api('push_subs', { method: 'POST', body: JSON.stringify({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth_key: j.keys.auth }) });
+}
+
+// ---------- PayLah statements ----------
+// Puts the words of a PDF page back into lines: words within a few points of the same height belong together.
+function toLines(items) {
+  const rows = [];
+  items.filter(i => i.str.trim()).sort((a, b) => b.transform[5] - a.transform[5]).forEach(i => {
+    const last = rows[rows.length - 1];
+    if (last && last.y - i.transform[5] < 4) last.items.push(i); else rows.push({ y: i.transform[5], items: [i] });
+  });
+  return rows.map(r => r.items.sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str).join(' ').replace(/\s+/g, ' ').trim());
+}
+// ---------- Reading a PayLah statement (done on this device, the PDF is never uploaded) ----------
+const MONTHS = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
+function readStatement(lines) {
+  let st = null;
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!st) { const d = lines[i].match(/^(\d{2}) ([A-Z][a-z]{2}) (20\d\d)\b/); if (d && MONTHS[d[2]]) st = { month: MONTHS[d[2]], year: +d[3] }; }
+    const m = lines[i].match(/^(\d{2}) ([A-Z][a-z]{2}) (.+?) ([\d,]+\.\d{2}) (DB|CR)$/);
+    if (!m || !st || !MONTHS[m[2]]) continue;
+    if (m[5] === 'CR') continue;                                   // money coming in
+    const text = m[3].trim();
+    if (/SEND MONEY TO MY ACCOUNT|^PAYNOW SAMI(RAH|XXX)/i.test(text)) continue;  // your own money moving
+    const month = MONTHS[m[2]], year = month > st.month ? st.year - 1 : st.year;
+    const at = `${year}-${String(month).padStart(2, '0')}-${m[1]}T12:00:00+08:00`;
+    const amount = +m[4].replace(/,/g, '');
+    const ref = ((lines[i + 1] || '').match(/REF NO:\.?\s*(\S+)/) || [])[1] || `${at.slice(0, 10)}-${amount}-${out.length}`;
+    const person = text.match(/^PAYNOW\(GPAY\) (.+?)(?: (\d{8}))?$/);
+    const shop = text.match(/^PAYNOW(?:-GPAY)? (.+?)(?: (?:[A-Z0-9#-]*\d[A-Z0-9#-]*|NA|NIA))?$/);
+    const name = (person ? person[1] : shop ? shop[1] : text).replace(/\.{3}.*$/, '').trim();
+    const category = /FOODPANDA|LUCKIN|KOPI|KOUFU|KOI |SWEE HENG|STUFF|DRINK|FOOD/i.test(name) ? 'Food'
+      : /TAXI|COMFORT|SIMPLYGO|BUS\/MRT|BIKE|EASYVAN/i.test(name) ? 'Transport'
+      : /SHENG SIONG|NTUC|FAIRPR|COLD STORAG/i.test(name) ? 'Groceries'
+      : /AXS|SP SERVICE/i.test(name) ? 'Bills' : null;
+    out.push({ ref: 'PL-' + ref, at, amount, name, mobile: person ? person[2] || null : null, person: !!person, category });
+  }
+  return out;
+}
+const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
+function addScript(file, integrity) {
+  return new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.src = PDFJS + file; s.integrity = integrity; s.crossOrigin = 'anonymous';
+    s.onload = ok; s.onerror = () => { s.remove(); no(new Error('Could not load the PDF reader. Check your internet')); };
+    document.head.appendChild(s);
+  });
+}
+async function pdfReader() {
+  if (window.pdfjsLib && window.pdfjsWorker) return window.pdfjsLib;
+  await addScript('pdf.min.js', 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e');
+  await addScript('pdf.worker.min.js', 'sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2');
+  return window.pdfjsLib;
+}
+let found = null;   // what was read, waiting for you to press Save
+async function readPdfs(files) {
+  const lib = await pdfReader(), all = [];
+  for (const file of files) {
+    const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+    const lines = [];
+    for (let n = 1; n <= doc.numPages; n++) lines.push(...toLines((await (await doc.getPage(n)).getTextContent()).items));
+    const rows = readStatement(lines);
+    if (!rows.length) throw new Error(file.name + ' has no PayLah payments that Saku can read');
+    all.push(...rows);
+  }
+  // PayNow to a person or a food shop goes to "bank payments"; other purchases go to spending
+  const norm = t => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const shops = db.merchants.map(m => norm(m.name));
+  const isShop = r => { const n = norm(r.name); return n.length >= 4 && shops.some(s => n.startsWith(s) || (n.length >= 8 && s.startsWith(n))); };
+  const known = db.payees.map(y => norm(y.payee));
+  const pay = r => r.person || isShop(r) || known.includes(norm(r.name));
+  // already in Saku from an email receipt (same day, same amount)? then skip it
+  const have = {};
+  db.expenses.filter(x => !String(x.source_id).startsWith('pl-')).forEach(x => { const k = sgDay(x.at) + '|' + (+x.amount).toFixed(2); have[k] = (have[k] || 0) + 1; });
+  const ids = new Set([...db.expenses.map(x => x.source_id), ...db.payments.map(p => p.ref)]);
+  // same for bank payments Saku already caught from an email: never count one twice
+  const paid = {};
+  db.payments.filter(p => !String(p.ref).startsWith('PL-')).forEach(p => { const k = sgDay(p.paid_at) + '|' + (+p.amount).toFixed(2); paid[k] = (paid[k] || 0) + 1; });
+  let skipped = 0;
+  const payments = [], expenses = [];
+  for (const r of all) {
+    if (pay(r)) { const k = r.at.slice(0, 10) + '|' + r.amount.toFixed(2); if (!ids.has(r.ref) && paid[k] > 0) { paid[k]--; skipped++; continue; } if (!ids.has(r.ref)) payments.push({ ref: r.ref, payee: r.name, amount: r.amount, at: r.at, mobile: r.mobile }); else skipped++; continue; }
+    const id = 'pl-' + r.ref.slice(3), k = r.at.slice(0, 10) + '|' + r.amount.toFixed(2);
+    if (ids.has(id) || have[k] > 0) { if (have[k] > 0) have[k]--; skipped++; continue; }
+    expenses.push({ source_id: id, at: r.at, vendor: r.name, amount: r.amount, category: r.category, bucket: 'personal' });
+  }
+  return { payments, expenses, skipped };
+}
+async function saveStatements() {
+  for (let i = 0; i < found.expenses.length; i += 500)
+    await api('expenses?on_conflict=source_id', { method: 'POST', headers: 'ignore', body: JSON.stringify(found.expenses.slice(i, i + 500)) });
+  for (let i = 0; i < found.payments.length; i += 200)
+    await api('rpc/import_payments', { method: 'POST', body: JSON.stringify({ p: found.payments.slice(i, i + 200) }) });
+  found = null;
+}
+
+// ---------- The new screens ----------
+Object.assign(SCREENS, {
+  household() {
+    const rows = db.household.slice().sort((a, b) => b.at.localeCompare(a.at));
+    const month = sgDay(Date.now()).slice(0, 7), now = rows.filter(r => sgDay(r.at).startsWith(month));
+    return title('Household', addButton()) + (db.v8 ? '' : notReady()) + `<div class="tiles">${tile('home', 'Spent on the home this month', money(sum(now, r => r.amount)), now.length + ' item(s)', 'hero')}</div>
+      <div class="grid">${sideChart('Who paid this month', group(now, r => r.who, r => r.amount), 'Nothing yet this month.')}
+      ${sideChart('What it was, this month', group(now, r => r.category || 'Not set', r => r.amount), 'Nothing yet this month.')}
+      ${card('Latest', rows.slice(0, 100).map(r => line('spend', esc(r.vendor), [esc([shortDate(sgDay(r.at)), r.who, r.category].filter(Boolean).join(' · '))], money(+r.amount))).join(''), 'Add an expense and choose Household under "Who is it for".', 'full')}</div>`;
+  },
+  bills() {
+    if (!db.v8) return title('Bills') + notReady();
+    const today = sgDay(Date.now());
+    const open = db.bills.filter(b => !b.done).sort((a, b) => a.due_date.localeCompare(b.due_date));
+    const rows = open.map(b => line('bill', esc(b.name), [`${b.due_date < today ? '<b class="neg">Overdue</b> · ' : b.due_date === today ? '<b>Due today</b> · ' : ''}${shortDate(b.due_date)} · ${REPEATS[b.repeats]}`],
+      b.amount ? money(+b.amount) : '', `<div class="links"><button class="light" data-billpaid="${b.id}">Paid</button><button class="light" data-billdel="${b.id}">Delete</button></div>`)).join('');
+    return title('Bills', '<button id="addbill">+ Add bill</button>') + `<div class="grid">${card('Coming up', rows, 'No bills yet. Add SP, phone, broadband and so on.')}
+      ${card('Phone pop-ups', `<div class="row"><div class="lead"><b>Every morning at 9am</b><small>Bills due within 3 days, and pre-orders to pay that day. Do this once on each phone or computer.</small></div></div>
+        <div class="row"><button data-notify="on">Turn on for this device</button><button class="light" data-notify="test">Send a test</button></div>`, '')}</div>`;
+  },
+  statements() {
+    const summary = found ? card('Check, then save', `<div class="row"><span>Shop purchases to add to Spending</span><b>${found.expenses.length} · ${money(sum(found.expenses, x => x.amount))}</b></div>
+      <div class="row"><span>PayNow payments to people and food shops</span><b>${found.payments.length} · ${money(sum(found.payments, x => x.amount))}</b></div>
+      <div class="row"><span>Skipped, already in Saku</span><b>${found.skipped}</b></div>
+      <div class="row"><button class="light" data-statements="cancel">Cancel</button><button data-statements="save">Save to Saku</button></div>`) : '';
+    return title('PayLah statements') + (db.v8 ? '' : notReady()) + card('Add statements', `<div class="row"><div class="lead"><b>Choose the PDF files</b><small>You can pick all of them at once. They are read on this device and not uploaded.</small></div><input type="file" id="pdfs" accept="application/pdf" multiple hidden><button data-statements="pick" ${db.v8 ? '' : 'disabled'}>Choose PDFs</button></div><div class="row"><small id="pdf-note">Money coming in and moves between your own accounts are left out.</small></div>`, '') + summary;
+  },
+  family() {
+    if (!db.v8) return title('Family') + notReady();
+    return title('Family') + `<div class="grid">${card('Who can sign in', db.family_members.map(m => line('who', esc(m.name), [esc(m.email)], '', `<button class="light" data-famdel="${esc(m.user_id)}" data-name="${esc(m.name)}">Remove</button>`)).join(''), 'Only you for now.')}
+      ${card('Add someone', `<form id="fam" style="padding:8px 0 14px"><label>Their name<input id="f-name" maxlength="30" required></label><label>The email of the login you made for them<input id="f-email" type="email" required></label><button>Add to Saku</button></form>`, '')}</div>
+      <small>They see only their own expenses and the Household list. They never see your business pages.</small>` + SCREENS.account();
+  },
+  account() {
+    return card('Change my password', `<form id="pw" style="padding:8px 0 14px"><label>New password (at least 10 characters)<input id="new-pw" type="password" minlength="10" autocomplete="new-password" required></label><button>Change password</button></form>`, '');
+  }
+});
+
+// Buttons and forms on the new screens
+$.addEventListener('click', async ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  try {
+    if (b.id === 'addbill') return addBill();
+    if (d.move) { const [id, to] = d.move.split(':'); b.disabled = true; await api('expenses?id=eq.' + +id, { method: 'PATCH', body: JSON.stringify({ bucket: to }) }); return load(); }
+    if (d.billpaid) {
+      const x = db.bills.find(x => String(x.id) === d.billpaid);
+      if (!confirm(`Mark ${x.name} as paid?`)) return;
+      await api('bills?id=eq.' + +x.id, { method: 'PATCH', body: JSON.stringify(x.repeats === 'once' ? { done: true } : { due_date: nextDue(x) }) }); return load();
+    }
+    if (d.billdel) { if (!confirm('Delete this bill?')) return; await api('bills?id=eq.' + +d.billdel, { method: 'DELETE' }); return load(); }
+    if (d.famdel) { if (!confirm(`Stop ${d.name} from using Saku? Their records stay saved.`)) return; await api('rpc/remove_family', { method: 'POST', body: JSON.stringify({ p_user: d.famdel }) }); return load(); }
+    if (d.notify) {
+      b.disabled = true;
+      await notifyOn();
+      if (d.notify === 'test') { const r = await helper({ action: 'test' }); alert(r.sent ? 'Test sent. It should pop up in a few seconds.' : 'No device is set up yet.'); }
+      else alert('Notifications are on for this device.');
+      b.disabled = false; return load();
+    }
+    if (d.statements === 'pick') return document.getElementById('pdfs').click();
+    if (d.statements === 'cancel') { found = null; return draw(); }
+    if (d.statements === 'save') { b.disabled = true; b.textContent = 'Saving…'; await saveStatements(); alert('Saved.'); b.blur(); return load(); }
+  } catch (err) { b.disabled = false; alert('That did not work: ' + err.message); load(); }
+});
+$.addEventListener('change', async ev => {
+  if (ev.target.id !== 'pdfs' || !ev.target.files.length) return;
+  const note = document.getElementById('pdf-note'); note.textContent = 'Reading…';
+  try { found = await readPdfs([...ev.target.files]); ev.target.blur(); draw(); }
+  catch (err) { note.textContent = 'Not read: ' + err.message + '.'; ev.target.value = ''; }
+});
+$.addEventListener('submit', async ev => {
+  if (ev.target.id !== 'fam' && ev.target.id !== 'pw') return;
+  ev.preventDefault();
+  try {
+    if (ev.target.id === 'fam') {
+      await api('rpc/add_family', { method: 'POST', body: JSON.stringify({ p_name: document.getElementById('f-name').value, p_email: document.getElementById('f-email').value }) });
+    } else {
+      await freshPass();
+      const r = await fetch(URL_ + '/auth/v1/user', { method: 'PUT', headers: { apikey: KEY, Authorization: 'Bearer ' + session.access, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('new-pw').value }) });
+      if (!r.ok) throw new Error((await r.json()).msg || 'Not accepted');
+      alert('Password changed.');
+    }
+    document.activeElement.blur(); ev.target.reset(); load();
+  } catch (err) { alert('That did not work: ' + err.message); }
+});
 
 function draw() {
   if (!db) return;
   const f = figures(), p = page();
   $.className = '';
-  const warnings = ['business', 'personal'].map(box => {
+  const warnings = (isOwner() ? ['business', 'personal'] : []).map(box => {
     const s = db.capture_status.find(x => x.mailbox === box);
     const label = box === 'business' ? 'orderpickngo' : 'monsterbaby84';
     if (!s || Date.now() - new Date(s.last_run) > 20 * 60000) return `Capture has stopped for ${label}.`;
     return s.unreadable > 0 ? `${s.unreadable} email(s) in ${label} could not be read.` : '';
   }).filter(Boolean);
-  const badge = { pay: new Set(f.due.map(o => f.shop(o.merchant_id))).size, who: f.unknown.length };
+  const badge = { bills: db.bills.filter(b => !b.done && b.due_date <= sgDay(Date.now())).length, pay: new Set(f.due.map(o => f.shop(o.merchant_id))).size, who: f.unknown.length };
   const link = (id, label, ic, cls, on) => `<a href="#${id}" class="${cls}" ${on ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span>${badge[id] ? `<span class="badge">${badge[id]}</span>` : ''}</a>`;
   $.innerHTML = `<nav class="nav"><div class="logo">Saku</div>
-    ${PAGES.map(([id, long, short, ic]) => link(id, `<span class="wide-only">${long}</span><span class="phone-only">${short}</span>`, ic, short ? '' : 'wide-only', p === id)).join('')}
-    ${link('more', 'More', 'more', 'phone-only', p === 'more' || !PAGES.find(x => x[0] === p)?.[2])}
+    ${pages().map(([id, long, short, ic]) => link(id, `<span class="wide-only">${long}</span><span class="phone-only">${short}</span>`, ic, short ? '' : 'wide-only', p === id)).join('')}
+    ${link('more', isOwner() ? 'More' : '<span class="wide-only">My account</span><span class="phone-only">More</span>', 'more', isOwner() ? 'phone-only' : '', p === 'more' || !pages().find(x => x[0] === p)?.[2])}
     <div class="navfoot"><button class="light" id="out">Sign out</button><span>Version ${VERSION}</span></div></nav>
     <div class="page">${warnings.map(w => `<div class="warn">${esc(w)}</div>`).join('')}${SCREENS[p](f)}</div>`;
 }
@@ -447,7 +709,7 @@ document.addEventListener('pointerdown', showTip);
 
 // ---------- Backup: a copy of your records, saved to this computer or phone ----------
 // Each list is named with the column used to read it in a steady order.
-const TABLES = { merchants: 'id', orders: 'order_no', payments: 'ref', payees: 'payee', deliveries: 'lalamove_id', expenses: 'id', capture_status: 'mailbox' };
+const TABLES = { merchants: 'id', orders: 'order_no', payments: 'ref', payees: 'payee', deliveries: 'lalamove_id', expenses: 'id', capture_status: 'mailbox', bills: 'id', family_members: 'user_id', push_subs: 'endpoint' };
 // The database hands out at most 1000 rows at a time, so keep asking until nothing is left.
 async function everything(table) {
   const all = [];
@@ -488,7 +750,7 @@ async function backup(kind, button) {
   button.disabled = true; button.textContent = 'Preparing…';
   try {
     const d = {};
-    for (const t of Object.keys(TABLES)) d[t] = await everything(t);
+    for (const t of Object.keys(TABLES)) if (t !== 'push_subs' && (db.v8 || !['bills', 'family_members'].includes(t))) d[t] = await everything(t);
     const day = sgDay(Date.now());
     if (kind === 'excel') download(`saku-records-${day}.csv`, excelCopy(d), 'text/csv;charset=utf-8');
     else {
@@ -523,21 +785,21 @@ function addExpense() {
     <h1>Add expense</h1>
     <label>Amount (S$)<input id="x-amount" type="number" inputmode="decimal" step="0.01" min="0.01" required></label>
     <label>Shop or what it was<input id="x-vendor" maxlength="80" required></label>
-    <label>Who is it for<select id="x-bucket">${Object.entries(BUCKETS).map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select></label>
+    <label>Who is it for<select id="x-bucket">${Object.entries(BUCKETS).filter(([v]) => isOwner() || v === 'personal' || v === 'household').map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select></label>
     <label>Type (optional)<select id="x-kind"><option value="">Not set</option>${KINDS.map(k => `<option>${k}</option>`).join('')}</select></label>
     <label>Paid by<select id="x-by" ${db.hasPaidBy ? '' : 'disabled'}><option value="">${db.hasPaidBy ? 'Not set' : 'Run update_7.sql first'}</option>${Object.entries(PAID_BY).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>
     <small id="x-twice" hidden>If this PayNow came from your UOB account, the bank email already records it. Label it under "Who is this?" instead, so it is not counted twice.</small>
     <label>Date<input id="x-date" type="date" value="${today}" max="${today}" required></label>
     <div class="two"><button type="button" class="light phone-only" id="x-cam">Take photo</button><button type="button" class="light" id="x-pick">Choose photo</button></div>
     <input id="x-camfile" type="file" accept="image/*" capture="environment" hidden><input id="x-pickfile" type="file" accept="image/*" hidden>
-    <small id="x-note">No receipt photo yet.</small>
+    <small id="x-note">Take or choose a photo and Saku fills in the boxes. The photo is sent to Google Gemini to be read, so avoid ones showing an NRIC, a full card number or medical details.</small>
     <div class="warn" id="x-err" hidden></div>
     <div class="two"><button type="button" class="light" id="x-cancel">Cancel</button><button id="x-save">Save</button></div></form>`;
   const el = id => document.getElementById('x-' + id);
   let file = null;
   for (const kind of ['cam', 'pick']) {
     el(kind).onclick = () => el(kind + 'file').click();
-    el(kind + 'file').onchange = e => { file = e.target.files[0] || file; el('note').textContent = file ? 'Receipt photo added.' : 'No receipt photo yet.'; };
+    el(kind + 'file').onchange = e => { const got = e.target.files[0]; if (!got) return; file = got; if (db.v8) readReceipt(got, el); else el('note').textContent = 'Receipt photo added.'; };
   }
   el('cancel').onclick = () => sheet.close();
   el('by').onchange = () => el('twice').hidden = el('by').value !== 'paynow';
@@ -550,7 +812,7 @@ function addExpense() {
       if (!(amount > 0) || !vendor) throw new Error('Type an amount and a shop');
       if (file) {
         const small = await shrink(file);
-        const name = el('date').value + '-' + Date.now() + '.jpg';
+        const name = (db.v8 ? myId() + '/' : '') + el('date').value + '-' + Date.now() + '.jpg';
         await photo('POST', name, small); path = name;
       }
       const day = el('date').value;
@@ -649,7 +911,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 
 load();
 // do not redraw while you are typing or choosing something
-setInterval(() => { if (session && !document.hidden && !sheet.open && !/INPUT|SELECT/.test(document.activeElement.tagName)) load(); }, 60000);
+setInterval(() => { if (session && !document.hidden && !sheet.open && !/INPUT|SELECT/.test(document.activeElement.tagName)) load(); }, 300000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && session && db && !sheet.open && !found) load(); });
 </script>
 </body>
 </html>
