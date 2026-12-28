@@ -5,8 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0F3D33">
 <!-- The app may only talk to your own Saku database (and load fonts). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://gcmfautarevfcpkoijka.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://gcmfautarevfcpkoijka.supabase.co; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'; img-src 'self'">
 <title>Saku</title>
+<!-- These lines let the phone install Saku like a normal app. -->
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;500;700&display=swap">
 <style>
 body{margin:0;background:#F7F3EA;color:#17241F;font:14px/1.45 Manrope,system-ui,sans-serif}
@@ -25,9 +29,12 @@ button{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:22px;m
 button.light{background:#EAE3D3;color:#0F3D33;min-height:36px;padding:0 12px;font-size:12px}
 input{font:inherit;height:48px;border-radius:14px;border:1px solid #C9BFA8;padding:0 14px;background:#FFFDF8}
 form{display:flex;flex-direction:column;gap:12px}
+#install{max-width:460px;margin:0 auto;padding:16px 18px 0}#install[hidden]{display:none}
+#install .warn{display:flex;justify-content:space-between;align-items:center;gap:12px}
 </style>
 </head>
 <body>
+<div id="install" hidden></div>
 <main id="app">Loading…</main>
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
@@ -171,6 +178,22 @@ $.addEventListener('click', async ev => {
     load();
   } catch (err) { alert('That did not save: ' + err.message); load(); }
 });
+
+// Offer to install: Android gives a button, iPhone can only be told where to tap.
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+const bar = document.getElementById('install');
+let offer = null;
+window.addEventListener('beforeinstallprompt', ev => {
+  ev.preventDefault(); offer = ev;
+  bar.innerHTML = '<div class="warn"><b>Put Saku on your phone</b><button>Install Saku</button></div>';
+  bar.hidden = false;
+  bar.querySelector('button').onclick = async () => { bar.hidden = true; await offer.prompt(); };
+});
+window.addEventListener('appinstalled', () => bar.hidden = true);
+if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) {
+  bar.innerHTML = '<div class="warn">To install: in Safari, tap Share, then Add to Home Screen.</div>';
+  bar.hidden = false;
+}
 
 load();
 setInterval(() => { if (session && !document.hidden) load(); }, 60000);
