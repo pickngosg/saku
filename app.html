@@ -77,7 +77,7 @@ label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5C675F}
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-28.3';
+const VERSION = '2026-12-28.5';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -136,7 +136,7 @@ async function load() {
   try {
     if (!(await api('rpc/is_owner', { method: 'POST', body: '{}' }))) return signIn('This login is not set up as the owner yet (run update_4.sql).');
     const today = sgDay(Date.now()), since = encodeURIComponent(today + 'T00:00:00+08:00');
-    const [merchants, open, orders, paidToday, deliveries, expenses, payments, status, mine] = await Promise.all([
+    const [merchants, open, orders, paidToday, deliveries, expenses, payments, status, mine, recent, upcoming] = await Promise.all([
       api('merchants?select=id,name,paynow,is_evertop'),
       api('orders?paid_at=is.null&order=delivery_date,order_no'),
       api(`orders?placed_at=gte.${since}&order=order_no.desc`),
@@ -145,12 +145,14 @@ async function load() {
       api(`expenses?at=gte.${since}&order=at.desc`),
       api(`payments?paid_at=gte.${since}&order=paid_at.desc`),
       api('capture_status'),
-      api('expenses?source_id=is.null&order=id.desc&limit=10')]);
+      api('expenses?source_id=is.null&order=id.desc&limit=10'),
+      api('orders?select=order_no,merchant_id,placed_at&order=placed_at.desc&limit=300'),
+      api(`orders?delivery_date=gt.${today}&order=delivery_date,order_no`)]);
     added = mine;
     unpaid = open;
     const ids = orders.map(o => o.order_no);
     const costs = ids.length ? await api(`deliveries?order_no=in.(${ids.join(',')})`) : [];
-    render({ merchants, open, orders, paidToday, deliveries, expenses, payments, status, costs, mine });
+    render({ merchants, open, orders, paidToday, deliveries, expenses, payments, status, costs, mine, recent, upcoming });
   } catch (err) {
     if (err.auth) return signIn('Please sign in again.');
     $.innerHTML = `<h1>Saku</h1><div class="warn">Could not load: ${esc(err.message)}. Check your internet.</div><button id="again">Try again</button>`;
@@ -174,18 +176,36 @@ function render(d) {
     return s.unreadable > 0 ? `${s.unreadable} email(s) in ${label} could not be read.` : '';
   }).filter(Boolean);
 
-  // one "to pay" line per merchant; both Evertop outlets are paid to the same account
-  const groups = {};
-  d.open.forEach(o => {
-    const m = name[o.merchant_id], key = m.is_evertop ? 'Evertop' : m.name;
-    (groups[key] = groups[key] || { paynow: m.paynow, orders: [] }).orders.push(o);
-  });
-  const toPay = Object.entries(groups).map(([merchant, g]) => `<div class="row"><div><b>${esc(merchant)}</b>
+  // Ministry of Rojak only: its newest invoice stays open until its next order comes in.
+  // Every other shop: due now, except a pre-order, which waits for its delivery day.
+  const today = sgDay(Date.now());
+  const rojak = id => /^ministry of rojak/i.test(name[id].name);
+  const shop = id => name[id].is_evertop ? 'Evertop' : rojak(id) ? 'Ministry of Rojak' : name[id].name;
+  const newest = d.recent.find(o => rojak(o.merchant_id));  // the list is newest first
+  const isOpen = o => !!newest && newest.order_no === o.order_no;
+  const waiting = d.open.filter(isOpen);
+  const isLater = o => !rojak(o.merchant_id) && o.delivery_date > today;
+  const later = d.open.filter(isLater);
+  const due = d.open.filter(o => !isOpen(o) && !isLater(o));
+  const forDay = o => o.delivery_date > today ? `<small><b>Pre-order for ${shortDate(o.delivery_date)}</b></small>` : '';
+
+  // one line per shop, with its PayNow number and a Mark paid button
+  const payRows = list => {
+    const groups = {};
+    list.forEach(o => (groups[shop(o.merchant_id)] = groups[shop(o.merchant_id)] || { paynow: name[o.merchant_id].paynow, orders: [] }).orders.push(o));
+    return Object.entries(groups).map(([merchant, g]) => `<div class="row"><div><b>${esc(merchant)}</b>
     <small>${g.paynow ? 'PayNow ' + esc(g.paynow) + ` <button class="light" data-copy="${esc(g.paynow)}">Copy</button>` : 'No PayNow number saved'}</small>
     ${g.orders.map(o => `<small>Order ${o.order_no}, for ${shortDate(o.delivery_date)}: ${money(+o.payout)}</small>`).join('')}</div>
     <div class="amt">${money(sum(g.orders, o => o.payout))}<br><button class="light" data-paid="${g.orders.map(o => o.order_no).join(',')}" data-who="${esc(merchant)}">Mark paid</button></div></div>`).join('');
+  };
+  const toPay = payRows(due), openRows = payRows(waiting);
 
-  const orderRows = d.orders.map(o => `<div class="row"><div><b>${o.order_no} · ${esc(name[o.merchant_id].name)}</b>
+  const scheduled = d.upcoming.map(o => `<div class="row"><div><b>${shortDate(o.delivery_date)} · ${esc(name[o.merchant_id].name)}</b>
+    <small>Order ${o.order_no} · food ${money(+o.subtotal)} · you earn ${money(+o.earned)}</small></div>
+    <div class="amt">${money(+o.payout)}<small>${o.paid_at ? 'Paid' : isOpen(o) ? 'Pay on next order' : isLater(o) ? 'Pay on the day' : 'Due now'}</small>
+    ${!o.paid_at && isLater(o) ? `<button class="light" data-paid="${o.order_no}" data-who="${esc(shop(o.merchant_id))}">Mark paid</button>` : ''}</div></div>`).join('');
+
+  const orderRows = d.orders.map(o => `<div class="row"><div><b>${o.order_no} · ${esc(name[o.merchant_id].name)}</b>${forDay(o)}
     <small>Food ${money(+o.subtotal)} · you earn ${money(+o.earned)}</small>
     <small>Delivery charged ${money(+o.delivery_fee)} · ${cost[o.order_no] === undefined ? 'cost not in yet' : 'cost ' + money(cost[o.order_no])}</small></div>
     <div class="amt">Pay ${money(+o.payout)}<small>${o.paid_at ? 'Paid' : 'Not paid'}</small></div></div>`).join('');
@@ -204,7 +224,9 @@ function render(d) {
   $.innerHTML = `${warnings.map(w => `<div class="warn">${esc(w)}</div>`).join('')}
     <div class="side">
       <div class="top"><h1>Saku</h1><button class="light" id="refresh">Refresh</button></div>
-      <div class="hero"><span class="gold">To pay merchants now</span><div class="big">${money(sum(d.open, o => o.payout))}</div>
+      <div class="hero"><span class="gold">To pay merchants now</span><div class="big">${money(sum(due, o => o.payout))}</div>
+        ${later.length ? `<small>Plus ${money(sum(later, o => o.payout))} for pre-orders on later days</small>` : ''}
+        ${waiting.length ? `<small>Plus ${money(sum(waiting, o => o.payout))} open with Ministry of Rojak</small>` : ''}
         <div class="stats">
           <div><small>Commission today</small><b>${money(sum(d.orders, o => o.earned))}</b></div>
           <div><small>Delivery gain/loss</small><b>${money(delivery)}</b></div>
@@ -215,8 +237,10 @@ function render(d) {
       <small style="text-align:center;color:#5C675F">Version ${VERSION}</small></div>
     </div>
     <div class="col">
-      ${card('Who to pay', toPay, 'Nothing to pay.')}
-      ${card("Today's orders", orderRows, 'No new orders yet today.')}
+      ${card('Who to pay', toPay, 'Nothing to pay now.')}
+      ${openRows ? card('Open invoice (pay when the next order comes)', openRows) : ''}
+      ${card('Orders received today', orderRows, 'No new orders yet today.')}
+      ${scheduled ? card('Scheduled orders (pre-orders)', scheduled) : ''}
     </div>
     <div class="col">
       ${card('Spent today (deliveries and purchases)', spent, 'Nothing yet today.')}
