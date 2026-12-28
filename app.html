@@ -116,7 +116,7 @@ details{padding:8px 0;font-size:14px;color:var(--soft)}details table{width:100%;
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-28.8';
+const VERSION = '2026-12-28.9';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -207,6 +207,7 @@ async function load() {
     const d = { merchants: [], orders: [], payments: [], payees: [], deliveries: [], expenses: [], capture_status: [], bills: [], family_members: [], push_subs: [], household: [], role, v8 };
     names.forEach((n, i) => d[n] = lists[i]);
     if (v8) d.household = await api('rpc/household_items', { method: 'POST', body: '{}' });
+    d.relatives = owner ? await api('relatives?select=name&order=name').catch(() => null) : null;
     d.hasPaidBy = await api('expenses?select=paid_by&limit=1').then(() => true, () => false);
     db = d;
     unpaid = d.orders.filter(o => !o.paid_at);
@@ -234,9 +235,9 @@ function figures() {
   const spending = [
     ...db.expenses.map(x => ({ day: sgDay(x.at), at: x.at, who: x.vendor, amount: +x.amount, type: x.category || 'Not set', bucket: x.bucket, by: x.paid_by || '', x })),
     ...db.deliveries.map(x => ({ day: sgDay(x.at), at: x.at, who: 'Lalamove' + (x.pickup && x.pickup !== 'N/A' ? ' from ' + x.pickup : ''), amount: +x.price, type: 'Delivery', bucket: 'pickngo', by: '', order: x.order_no })),
-    ...db.payments.filter(p => SPEND_KINDS.includes(p.kind)).map(p => ({ day: sgDay(p.paid_at), at: p.paid_at, who: p.payee, amount: +p.amount,
-      type: p.kind === 'driver' ? 'Delivery' : p.kind === 'supershuttle' ? 'Transport' : 'Bank payment',
-      bucket: p.kind === 'driver' ? 'pickngo' : p.kind, by: 'paynow' }))
+    ...db.payments.filter(p => SPEND_KINDS.includes(p.kind) || p.kind.startsWith('family:')).map(p => ({ day: sgDay(p.paid_at), at: p.paid_at, who: p.payee + (p.kind.startsWith('family:') ? ' (' + p.kind.slice(7) + ')' : ''), amount: +p.amount,
+      type: p.kind.startsWith('family:') ? 'Family' : p.kind === 'driver' ? 'Delivery' : p.kind === 'supershuttle' ? 'Transport' : 'Bank payment',
+      bucket: p.kind === 'driver' ? 'pickngo' : p.kind.startsWith('family:') ? 'personal' : p.kind, by: 'paynow' }))
   ].sort((a, b) => b.at.localeCompare(a.at));
   return { today, shopOf, shop, isOpen, isLater, cost, spending,
     due: unpaid.filter(o => !isOpen(o) && !isLater(o)), waiting: unpaid.filter(isOpen), later: unpaid.filter(isLater),
@@ -388,11 +389,12 @@ const SCREENS = {
   },
   who(f) {
     const opts = `<option value="">Choose…</option>` + Object.entries(PAYEE_KINDS).filter(([k]) => k !== 'merchant').map(([k, t]) => `<option value="${k}">${t}</option>`).join('') +
-      `<optgroup label="A food shop">${db.merchants.map(m => `<option value="merchant:${m.id}">${esc(m.name)}</option>`).join('')}</optgroup>`;
+      `<optgroup label="Family">${(db.relatives || []).map(r => `<option value="family:${esc(r.name)}">${esc(r.name)}</option>`).join('')}</optgroup>` +
+      `<optgroup label="A food shop">${db.merchants.slice().sort((a, b) => a.name.localeCompare(b.name)).map(m => `<option value="merchant:${m.id}">${esc(m.name)}</option>`).join('')}</optgroup>`;
     const ask = (payee, note, amount) => `<div class="row"><div class="ic">${icon('who')}</div><div class="lead"><b>${esc(payee)}</b><small>${note}</small><select data-payee="${esc(payee)}" aria-label="Who is ${esc(payee)}">${opts}</select></div><div class="amt">${amount}</div></div>`;
     const names = Object.entries(group(f.unknown, p => p.payee, p => p.amount)).sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 60);
     const unknown = names.map(n => { const l = f.unknown.filter(p => p.payee === n); return ask(n, `${l.length} payment(s), last on ${shortDate(sgDay(l.map(p => p.paid_at).sort().pop()))}`, money(sum(l, p => p.amount))); }).join('');
-    const known = db.payees.map(y => ask(y.payee, 'Now: ' + esc(y.kind === 'merchant' && f.shopOf[y.merchant_id] ? f.shopOf[y.merchant_id].name : PAYEE_KINDS[y.kind] || y.kind) + '. Choose again to change.', '')).join('');
+    const known = db.payees.map(y => ask(y.payee, 'Now: ' + esc(y.kind === 'merchant' && f.shopOf[y.merchant_id] ? f.shopOf[y.merchant_id].name : (y.kind.startsWith('family:') ? 'Family: ' + y.kind.slice(7) : PAYEE_KINDS[y.kind] || y.kind)) + '. Choose again to change.', '')).join('');
     return title('Who is this?') + `<small>Choose once. Saku remembers the name for next time.</small><div class="grid">
       ${card('Not recognised', unknown, 'Every payment is recognised.')}${card('Names Saku remembers', known, 'None yet.')}</div>`;
   },
@@ -604,7 +606,8 @@ Object.assign(SCREENS, {
     if (!db.v8) return title('Family') + notReady();
     return title('Family') + `<div class="grid">${card('Who can sign in', db.family_members.map(m => line('who', esc(m.name), [esc(m.email)], '', `<button class="light" data-famdel="${esc(m.user_id)}" data-name="${esc(m.name)}">Remove</button>`)).join(''), 'Only you for now.')}
       ${card('Add someone', `<form id="fam" style="padding:8px 0 14px"><label>Their name<input id="f-name" maxlength="30" required></label><label>The email of the login you made for them<input id="f-email" type="email" required></label><button>Add to Saku</button></form>`, '')}</div>
-      <small>They see only their own expenses and the Household list. They never see your business pages.</small>` + SCREENS.account();
+      <small>They see only their own expenses and the Household list. They never see your business pages.</small>` + (db.relatives ? card('Family names for "Who is this?"', db.relatives.map(r => line('who', esc(r.name), [], '', `<button class="light" data-reldel="${esc(r.name)}">Remove</button>`)).join('') +
+      `<form id="rel" style="padding:8px 0 14px"><label>Add a name<input id="r-name" maxlength="30" pattern="[^:]+" required></label><button>Add name</button></form>`, '') : '<div class="warn">Run update_9.sql to add family names to "Who is this?".</div>') + SCREENS.account();
   },
   account() {
     return card('Change my password', `<form id="pw" style="padding:8px 0 14px"><label>New password (at least 10 characters)<input id="new-pw" type="password" minlength="10" autocomplete="new-password" required></label><button>Change password</button></form>`, '');
@@ -624,6 +627,7 @@ $.addEventListener('click', async ev => {
       await api('bills?id=eq.' + +x.id, { method: 'PATCH', body: JSON.stringify(x.repeats === 'once' ? { done: true } : { due_date: nextDue(x) }) }); return load();
     }
     if (d.billdel) { if (!confirm('Delete this bill?')) return; await api('bills?id=eq.' + +d.billdel, { method: 'DELETE' }); return load(); }
+    if (d.reldel) { if (!confirm(`Remove ${d.reldel} from the list?`)) return; await api('relatives?name=eq.' + encodeURIComponent(d.reldel), { method: 'DELETE' }); return load(); }
     if (d.famdel) { if (!confirm(`Stop ${d.name} from using Saku? Their records stay saved.`)) return; await api('rpc/remove_family', { method: 'POST', body: JSON.stringify({ p_user: d.famdel }) }); return load(); }
     if (d.notify) {
       b.disabled = true;
@@ -644,10 +648,12 @@ $.addEventListener('change', async ev => {
   catch (err) { note.textContent = 'Not read: ' + err.message + '.'; ev.target.value = ''; }
 });
 $.addEventListener('submit', async ev => {
-  if (ev.target.id !== 'fam' && ev.target.id !== 'pw') return;
+  if (!['fam', 'pw', 'rel'].includes(ev.target.id)) return;
   ev.preventDefault();
   try {
-    if (ev.target.id === 'fam') {
+    if (ev.target.id === 'rel') {
+      await api('relatives', { method: 'POST', body: JSON.stringify({ name: document.getElementById('r-name').value.trim() }) });
+    } else if (ev.target.id === 'fam') {
       await api('rpc/add_family', { method: 'POST', body: JSON.stringify({ p_name: document.getElementById('f-name').value, p_email: document.getElementById('f-email').value }) });
     } else {
       await freshPass();
@@ -687,7 +693,8 @@ $.addEventListener('input', ev => {
 });
 $.addEventListener('change', async ev => {
   const el = ev.target; if (!el.dataset.payee || !el.value) return;
-  const [kind, id] = el.value.split(':');
+  let [kind, id] = el.value.split(':');
+  if (kind === 'family') { kind = el.value; id = ''; }          // family choices are saved as family:Name
   const chosen = el.options[el.selectedIndex].text;
   if (!confirm(`${el.dataset.payee}\nRemember as: ${chosen}?`)) { el.value = ''; return; }
   try { await api('rpc/learn_payee', { method: 'POST', body: JSON.stringify({ p_payee: el.dataset.payee, p_kind: kind, p_merchant: id ? +id : null }) }); }
