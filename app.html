@@ -77,7 +77,7 @@ label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5C675F}
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-28.5';
+const VERSION = '2026-12-28.6';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -233,7 +233,10 @@ function render(d) {
           <div><small>Spent today</small><b>${money(lala + other)}</b></div>
         </div></div>
       <button id="add">+ Add expense</button>
-      <div class="foot"><button class="light" id="out">Sign out</button>
+      <div class="foot"><button class="light" data-backup="full">Download full backup</button>
+      <button class="light" data-backup="excel">Download for Excel</button>
+      <small id="last-backup" style="text-align:center;color:#5C675F">${lastBackup()}</small>
+      <button class="light" id="out">Sign out</button>
       <small style="text-align:center;color:#5C675F">Version ${VERSION}</small></div>
     </div>
     <div class="col">
@@ -253,6 +256,63 @@ function render(d) {
   document.getElementById('add').onclick = addExpense;
 }
 const row = (title, note, amount) => `<div class="row"><div><b>${esc(title)}</b><small>${esc(note)}</small></div><div class="amt">${money(+amount)}</div></div>`;
+
+// ---------- Backup: a copy of your records, saved to this computer or phone ----------
+// Each list is named with the column used to read it in a steady order.
+const TABLES = { merchants: 'id', orders: 'order_no', payments: 'ref', payees: 'payee', deliveries: 'lalamove_id', expenses: 'id', capture_status: 'mailbox' };
+// The database hands out at most 1000 rows at a time, so keep asking until nothing is left.
+async function everything(table) {
+  const all = [];
+  for (;;) {
+    const part = await api(`${table}?order=${TABLES[table]}&limit=1000&offset=${all.length}`);
+    if (!part.length) return all;
+    all.push(...part);
+  }
+}
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+// One cell of the Excel copy. Text from emails must never be read by Excel as a formula.
+const cell = v => {
+  let t = String(v ?? '');
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = "'" + t;
+  return '"' + t.replace(/"/g, '""') + '"';
+};
+function excelCopy(d) {
+  const name = Object.fromEntries(d.merchants.map(m => [m.id, m.name]));
+  const num = v => Number(v);
+  const rows = [
+    ...d.orders.map(o => [sgDay(o.placed_at), 'Order', name[o.merchant_id], num(o.payout), o.paid_at ? 'Paid ' + sgDay(o.paid_at) : 'Not paid', String(o.order_no), num(o.earned), 'Delivery date ' + o.delivery_date]),
+    ...d.payments.map(p => [sgDay(p.paid_at), 'Bank payment', p.payee, num(p.amount), '', p.ref, '', p.kind]),
+    ...d.deliveries.map(x => [sgDay(x.at), 'Delivery cost', x.pickup || 'Lalamove', num(x.price), '', x.lalamove_id, '', x.order_no ? 'Order ' + x.order_no : '']),
+    ...d.expenses.map(x => [sgDay(x.at), 'Expense', x.vendor, num(x.amount), '', x.source_id || 'added by you', '', [BUCKETS[x.bucket] || x.bucket, x.category].filter(Boolean).join(', ')])
+  ].sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]));
+  const head = ['Date', 'Type', 'Who', 'Amount S$', 'Status', 'Reference', 'You earned S$', 'Note'];
+  // the first invisible character tells Excel the text is UTF-8
+  return '\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
+}
+async function backup(kind, button) {
+  const label = button.textContent;
+  button.disabled = true; button.textContent = 'Preparing…';
+  try {
+    const d = {};
+    for (const t of Object.keys(TABLES)) d[t] = await everything(t);
+    const day = sgDay(Date.now());
+    if (kind === 'excel') download(`saku-records-${day}.csv`, excelCopy(d), 'text/csv;charset=utf-8');
+    else {
+      download(`saku-backup-${day}.json`, JSON.stringify({ app: 'saku', version: VERSION, made: new Date().toISOString(), tables: d }, null, 1), 'application/json');
+      try { localStorage.setItem('saku-backup-day', day); } catch (e) {}
+    }
+  } finally { button.disabled = false; button.textContent = label; }
+}
+function lastBackup() {
+  try { const day = localStorage.getItem('saku-backup-day'); return day ? 'Last full backup here: ' + shortDate(day) : 'No full backup made on this device yet'; }
+  catch (e) { return ''; }
+}
 
 // ---------- Adding an expense by hand ----------
 const BUCKETS = { personal: 'Personal', household: 'Household', pickngo: 'Pick & Go SG', supershuttle: 'Super Shuttle', pantrychef: 'PantryChef' };
@@ -328,6 +388,11 @@ async function seeReceipt(x) {
 $.addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   try {
+    if (b.dataset.backup) {
+      try { await backup(b.dataset.backup, b); document.getElementById('last-backup').textContent = lastBackup(); }
+      catch (err) { alert('Backup not made: ' + err.message); }
+      return;
+    }
     if (b.dataset.see) return await seeReceipt(added.find(x => String(x.id) === b.dataset.see));
     if (b.dataset.del) {
       const x = added.find(x => String(x.id) === b.dataset.del);
