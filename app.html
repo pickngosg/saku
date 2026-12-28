@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0F3D33">
 <!-- The app may only talk to your own Saku database (and load fonts). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://gcmfautarevfcpkoijka.supabase.co; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'; img-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://gcmfautarevfcpkoijka.supabase.co; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'; img-src 'self' blob:">
 <title>Saku</title>
 <!-- These lines let the phone install Saku like a normal app. -->
 <link rel="manifest" href="manifest.json">
@@ -27,8 +27,12 @@ h1{font-size:34px}h2{font-size:13px;color:#5C675F;margin:8px 0 0}
 .warn{background:#FBEBC4;border:1px solid #D9B978;border-radius:14px;padding:12px 16px}
 button{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:22px;min-height:44px;padding:0 18px;background:#0F3D33;color:#F7F3EA}
 button.light{background:#EAE3D3;color:#0F3D33;min-height:36px;padding:0 12px;font-size:12px}
-input{font:inherit;height:48px;border-radius:14px;border:1px solid #C9BFA8;padding:0 14px;background:#FFFDF8}
+input,select{font:inherit;box-sizing:border-box;width:100%;height:48px;border-radius:14px;border:1px solid #C9BFA8;padding:0 14px;background:#FFFDF8}
 form{display:flex;flex-direction:column;gap:12px}
+dialog{box-sizing:border-box;width:min(420px,calc(100% - 24px));max-height:92vh;border:0;border-radius:24px;padding:20px;background:#F7F3EA;color:#17241F}
+dialog::backdrop{background:rgba(15,61,51,.55)}dialog img{width:100%;border-radius:14px}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5C675F}
+.two{display:flex;gap:8px}.two button{flex:1}.links{display:flex;gap:6px;justify-content:flex-end;margin-top:4px}
 #install{max-width:460px;margin:0 auto;padding:16px 18px 0}#install[hidden]{display:none}
 #install .warn{display:flex;justify-content:space-between;align-items:center;gap:12px}
 </style>
@@ -36,6 +40,8 @@ form{display:flex;flex-direction:column;gap:12px}
 <body>
 <div id="install" hidden></div>
 <main id="app">Loading…</main>
+<!-- Pop-up used to add an expense or look at a receipt. The 60-second refresh never clears it. -->
+<dialog id="sheet"></dialog>
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
@@ -58,8 +64,20 @@ async function auth(type, body) {
   if (!r.ok) throw Object.assign(new Error(j.msg || j.error_description || 'Sign in failed'), { auth: true });
   keep({ access: j.access_token, refresh: j.refresh_token, until: Date.now() + (j.expires_in - 60) * 1000 });
 }
-async function api(path, options = {}) {
+// A sign-in pass lasts about an hour; this renews it when needed.
+async function freshPass() {
   if (Date.now() > session.until) await auth('refresh_token', { refresh_token: session.refresh });
+}
+// Receipt photos live in a private folder that only your login can open.
+async function photo(method, path, body) {
+  await freshPass();
+  const where = (method === 'GET' ? '/storage/v1/object/authenticated/receipts/' : '/storage/v1/object/receipts/') + path;
+  const r = await fetch(URL_ + where, { method, body, headers: { apikey: KEY, Authorization: 'Bearer ' + session.access, ...(body ? { 'Content-Type': 'image/jpeg' } : {}) } });
+  if (!r.ok) throw new Error('Photo storage said no (' + r.status + ')');
+  return r;
+}
+async function api(path, options = {}) {
+  await freshPass();
   const r = await fetch(URL_ + '/rest/v1/' + path, { ...options, headers: { apikey: KEY, Authorization: 'Bearer ' + session.access, 'Content-Type': 'application/json', Prefer: 'return=representation' } });
   if (!r.ok) throw new Error('Saku database said no (' + r.status + ')');
   return r.json();
@@ -77,13 +95,13 @@ function signIn(message) {
   };
 }
 
-let unpaid = [];
+let unpaid = [], added = [];
 async function load() {
   if (!session) return signIn();
   try {
     if (!(await api('rpc/is_owner', { method: 'POST', body: '{}' }))) return signIn('This login is not set up as the owner yet (run update_4.sql).');
     const today = sgDay(Date.now()), since = encodeURIComponent(today + 'T00:00:00+08:00');
-    const [merchants, open, orders, paidToday, deliveries, expenses, payments, status] = await Promise.all([
+    const [merchants, open, orders, paidToday, deliveries, expenses, payments, status, mine] = await Promise.all([
       api('merchants?select=id,name,paynow,is_evertop'),
       api('orders?paid_at=is.null&order=delivery_date,order_no'),
       api(`orders?placed_at=gte.${since}&order=order_no.desc`),
@@ -91,11 +109,13 @@ async function load() {
       api(`deliveries?at=gte.${since}&order=at.desc`),
       api(`expenses?at=gte.${since}&order=at.desc`),
       api(`payments?paid_at=gte.${since}&order=paid_at.desc`),
-      api('capture_status')]);
+      api('capture_status'),
+      api('expenses?source_id=is.null&order=id.desc&limit=10')]);
+    added = mine;
     unpaid = open;
     const ids = orders.map(o => o.order_no);
     const costs = ids.length ? await api(`deliveries?order_no=in.(${ids.join(',')})`) : [];
-    render({ merchants, open, orders, paidToday, deliveries, expenses, payments, status, costs });
+    render({ merchants, open, orders, paidToday, deliveries, expenses, payments, status, costs, mine });
   } catch (err) {
     if (err.auth) return signIn('Please sign in again.');
     $.innerHTML = `<h1>Saku</h1><div class="warn">Could not load: ${esc(err.message)}. Check your internet.</div><button id="again">Try again</button>`;
@@ -140,6 +160,10 @@ function render(d) {
   const paid = d.paidToday.map(o => `<div class="row"><div><b>${o.order_no} · ${esc(name[o.merchant_id].name)}</b><small>${o.paid_ref === 'manual' ? 'Marked by you' : 'Matched to your bank email'}</small></div>
     <div class="amt">${money(+o.payout)}${o.paid_ref === 'manual' ? `<br><button class="light" data-undo="${o.order_no}">Undo</button>` : ''}</div></div>`).join('');
 
+  const mine = d.mine.map(x => `<div class="row"><div><b>${esc(x.vendor)}</b>
+    <small>${esc([shortDate(sgDay(x.at)), BUCKETS[x.bucket] || x.bucket, x.category].filter(Boolean).join(' · '))}</small></div>
+    <div class="amt">${money(+x.amount)}<div class="links">${x.receipt_path ? `<button class="light" data-see="${x.id}">Receipt</button>` : ''}<button class="light" data-del="${x.id}">Delete</button></div></div></div>`).join('');
+
   const card = (title, rows, empty) => `<h2>${title}</h2><div class="card">${rows || `<div class="row"><small>${empty}</small></div>`}</div>`;
   $.innerHTML = `<div class="top"><h1>Saku</h1><button class="light" id="refresh">Refresh</button></div>
     ${warnings.map(w => `<div class="warn">${esc(w)}</div>`).join('')}
@@ -149,21 +173,103 @@ function render(d) {
         <div><small>Delivery gain/loss</small><b>${money(delivery)}</b></div>
         <div><small>Spent today</small><b>${money(lala + other)}</b></div>
       </div></div>
+    <button id="add">+ Add expense</button>
     ${card('Who to pay', toPay, 'Nothing to pay.')}
     ${card("Today's orders", orderRows, 'No new orders yet today.')}
     ${card('Spent today (deliveries and purchases)', spent, 'Nothing yet today.')}
     ${unknown ? card('Other payments today', unknown) : ''}
     ${paid ? card('Paid today', paid) : ''}
+    ${mine ? card('Added by you (last 10)', mine) : ''}
     <button class="light" id="out">Sign out</button>`;
   document.getElementById('refresh').onclick = load;
   document.getElementById('out').onclick = () => signIn();
+  document.getElementById('add').onclick = addExpense;
 }
 const row = (title, note, amount) => `<div class="row"><div><b>${esc(title)}</b><small>${esc(note)}</small></div><div class="amt">${money(+amount)}</div></div>`;
+
+// ---------- Adding an expense by hand ----------
+const BUCKETS = { personal: 'Personal', household: 'Household', pickngo: 'Pick & Go SG', supershuttle: 'Super Shuttle', pantrychef: 'PantryChef' };
+const KINDS = ['Food', 'Groceries', 'Transport', 'Petrol', 'Bills', 'Supplies', 'School', 'Other'];
+const sheet = document.getElementById('sheet');
+
+// Makes the photo smaller before upload (saves space and drops the location tag).
+async function shrink(file) {
+  const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('Could not read that photo')), 'image/jpeg', 0.8));
+}
+
+function addExpense() {
+  const today = sgDay(Date.now());
+  sheet.innerHTML = `<form>
+    <h1>Add expense</h1>
+    <label>Amount (S$)<input id="x-amount" type="number" inputmode="decimal" step="0.01" min="0.01" required></label>
+    <label>Shop or what it was<input id="x-vendor" maxlength="80" required></label>
+    <label>Who is it for<select id="x-bucket">${Object.entries(BUCKETS).map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select></label>
+    <label>Type (optional)<select id="x-kind"><option value="">Not set</option>${KINDS.map(k => `<option>${k}</option>`).join('')}</select></label>
+    <label>Date<input id="x-date" type="date" value="${today}" max="${today}" required></label>
+    <div class="two"><button type="button" class="light" id="x-cam">Take photo</button><button type="button" class="light" id="x-pick">From gallery</button></div>
+    <input id="x-camfile" type="file" accept="image/*" capture="environment" hidden><input id="x-pickfile" type="file" accept="image/*" hidden>
+    <small id="x-note">No receipt photo yet.</small>
+    <div class="warn" id="x-err" hidden></div>
+    <div class="two"><button type="button" class="light" id="x-cancel">Cancel</button><button id="x-save">Save</button></div></form>`;
+  const el = id => document.getElementById('x-' + id);
+  let file = null;
+  for (const kind of ['cam', 'pick']) {
+    el(kind).onclick = () => el(kind + 'file').click();
+    el(kind + 'file').onchange = e => { file = e.target.files[0] || file; el('note').textContent = file ? 'Receipt photo added.' : 'No receipt photo yet.'; };
+  }
+  el('cancel').onclick = () => sheet.close();
+  sheet.querySelector('form').onsubmit = async ev => {
+    ev.preventDefault();
+    el('save').disabled = true; el('save').textContent = 'Saving…'; el('err').hidden = true;
+    let path = null;
+    try {
+      const amount = Math.round(Number(el('amount').value) * 100) / 100, vendor = el('vendor').value.trim();
+      if (!(amount > 0) || !vendor) throw new Error('Type an amount and a shop');
+      if (file) {
+        const small = await shrink(file);
+        const name = el('date').value + '-' + Date.now() + '.jpg';
+        await photo('POST', name, small); path = name;
+      }
+      const day = el('date').value;
+      await api('expenses', { method: 'POST', body: JSON.stringify({ amount, vendor, bucket: el('bucket').value, category: el('kind').value || null,
+        at: day === sgDay(Date.now()) ? new Date().toISOString() : day + 'T12:00:00+08:00', ...(path ? { receipt_path: path } : {}) }) });
+      sheet.close(); load();
+    } catch (err) {
+      if (path) photo('DELETE', path).catch(() => {});   // do not leave a photo with no expense
+      el('err').textContent = 'Not saved: ' + err.message; el('err').hidden = false;
+      el('save').disabled = false; el('save').textContent = 'Save';
+    }
+  };
+  sheet.showModal();
+}
+
+async function seeReceipt(x) {
+  const blob = await (await photo('GET', x.receipt_path)).blob();
+  const src = URL.createObjectURL(blob);
+  sheet.innerHTML = `<img alt="Receipt"><button id="x-close">Close</button>`;
+  sheet.querySelector('img').src = src;
+  sheet.querySelector('button').onclick = () => { sheet.close(); URL.revokeObjectURL(src); };
+  sheet.showModal();
+}
 
 // "Mark paid" only records it in Saku. It never moves money.
 $.addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   try {
+    if (b.dataset.see) return await seeReceipt(added.find(x => String(x.id) === b.dataset.see));
+    if (b.dataset.del) {
+      const x = added.find(x => String(x.id) === b.dataset.del);
+      if (!confirm(`Delete ${money(+x.amount)} at ${x.vendor}? The receipt photo is removed too.`)) return;
+      b.disabled = true;
+      await api(`expenses?id=eq.${+x.id}&source_id=is.null`, { method: 'DELETE' });
+      if (x.receipt_path) await photo('DELETE', x.receipt_path).catch(() => {});
+      return load();
+    }
     if (b.dataset.copy) { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; return; }
     let path, body;
     if (b.dataset.paid) {
