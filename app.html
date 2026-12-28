@@ -13,71 +13,110 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;500;700&display=swap">
 <style>
-body{margin:0;background:#F7F3EA;color:#17241F;font:14px/1.45 Manrope,system-ui,sans-serif}
-main{box-sizing:border-box;max-width:460px;margin:0 auto;padding:24px 18px 48px;display:flex;flex-direction:column;gap:14px}
-h1,.big{font-family:'Cormorant Garamond',Georgia,serif;color:#0F3D33;margin:0}
-h1{font-size:34px}h2{font-size:13px;color:#5C675F;margin:8px 0 0}
-.top,.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.hero{background:#0F3D33;color:#F7F3EA;border-radius:24px;padding:22px}
-.hero .big{color:#F7F3EA;font-size:48px;line-height:1.15}.hero small{color:#CFDDD6;display:block}
-.gold{color:#D9B978}.stats{display:flex;gap:6px 16px;margin-top:12px;flex-wrap:wrap}.stats b{font-size:16px}
-.card{background:#FFFDF8;border:1px solid #E2D9C5;border-radius:18px;padding:4px 16px}
-.row{padding:12px 0;border-bottom:1px solid #EEE7D8}.row:last-child{border:0}
-.row>div{min-width:0}.row small{display:block;color:#5C675F;font-size:12px}.amt{font-weight:700;white-space:nowrap;text-align:right}
-.warn{background:#FBEBC4;border:1px solid #D9B978;border-radius:14px;padding:12px 16px}
-button{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:22px;min-height:44px;padding:0 18px;background:#0F3D33;color:#F7F3EA}
-button.light{background:#EAE3D3;color:#0F3D33;min-height:36px;padding:0 12px;font-size:12px}
-input,select{font:inherit;box-sizing:border-box;width:100%;height:48px;border-radius:14px;border:1px solid #C9BFA8;padding:0 14px;background:#FFFDF8}
+*{box-sizing:border-box}
+:root{--green:#0F3D33;--mid:#1F6F54;--cream:#F7F3EA;--card:#FFFDF8;--line:#E2D9C5;--ink:#17241F;--soft:#55605A;--gold:#D9B978;--red:#A3392B}
+body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif}
+h1,h2,h3{font-family:'Cormorant Garamond',Georgia,serif;color:var(--green);margin:0;line-height:1.15}
+h1{font-size:34px}h2{font-size:24px}a{color:var(--green)}
+svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+button{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:14px;min-height:46px;padding:0 20px;background:var(--green);color:var(--cream);display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button.light{background:#EAE3D3;color:var(--green);min-height:40px;padding:0 14px;font-size:14px}
+input,select{font:inherit;width:100%;height:50px;border-radius:14px;border:1px solid #C9BFA8;padding:0 14px;background:var(--card);color:var(--ink)}
 form{display:flex;flex-direction:column;gap:12px}
-dialog{box-sizing:border-box;width:min(420px,calc(100% - 24px));max-height:92vh;border:0;border-radius:24px;padding:20px;background:#F7F3EA;color:#17241F}
+dialog{width:min(520px,calc(100% - 24px));max-height:92vh;border:0;border-radius:24px;padding:24px;background:var(--cream);color:var(--ink)}
 dialog::backdrop{background:rgba(15,61,51,.55)}dialog img{width:100%;border-radius:14px}
-label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5C675F}
-.two{display:flex;gap:8px}.two button{flex:1}.links{display:flex;gap:6px;justify-content:flex-end;margin-top:4px}
-#install,#update{max-width:460px;margin:0 auto;padding:16px 18px 0}#install[hidden],#update[hidden]{display:none}
-#install .warn,#update .warn{display:flex;justify-content:space-between;align-items:center;gap:12px}
-/* Phone: everything in one column. The wrappers below only matter on a computer. */
-.side,.col,.foot{display:contents}.foot>*{order:1}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--soft)}
+.two{display:flex;gap:10px}.two button{flex:1}
 
-/* Computer (wide window): a real desktop layout. */
+main#app{display:block;min-height:100vh}
+.nav{display:flex;gap:2px}
+.nav a{color:inherit;text-decoration:none;display:flex;align-items:center;gap:12px;font-weight:700;position:relative}
+.badge{background:var(--gold);color:var(--green);border-radius:20px;font-size:12px;padding:0 7px;font-weight:700}
+.page{padding:20px 16px 110px;display:flex;flex-direction:column;gap:18px;min-width:0}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.head .acts{display:flex;gap:10px;flex-wrap:wrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:6px 18px;min-width:0}
+.card>h2{padding:14px 0 6px;display:flex;align-items:center;gap:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid #EEE7D8}
+.row:last-child{border:0}.row>div{min-width:0}.row>.lead{flex:1;overflow-wrap:anywhere}
+.row small{display:block;color:var(--soft);font-size:14px}
+.ic{width:44px;height:44px;border-radius:14px;background:#E7EFE9;color:var(--mid);display:flex;align-items:center;justify-content:center;flex:none}
+.amt{font-weight:700;text-align:right;white-space:nowrap;font-size:17px}.amt small{font-weight:500}
+.links{display:flex;gap:6px;justify-content:flex-end;margin-top:6px}
+.warn{background:#FBEBC4;border:1px solid var(--gold);border-radius:14px;padding:12px 16px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:4px;min-width:0;text-align:left}
+.tile .ic{margin-bottom:6px}.tile small{color:var(--soft);font-size:14px}
+.tile b{font-size:24px;color:var(--green);line-height:1.2;overflow-wrap:anywhere}
+.tile.hero{grid-column:1/-1;background:var(--green);border:0;color:var(--cream)}
+.tile.hero small{color:#CFDDD6}.tile.hero b{color:var(--cream);font-size:40px}.tile.hero .ic{background:rgba(255,255,255,.12);color:var(--gold)}
+a.tile{text-decoration:none;color:inherit}.neg{color:var(--red)!important}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button{padding:0 14px;background:#EAE3D3;color:var(--green);min-height:40px}
+.tabs button[aria-pressed=true]{background:var(--green);color:var(--cream)}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:10px}.filters input{grid-column:1/-1}
+/* charts */
+.cols{display:flex;align-items:flex-end;gap:2px;height:190px;border-bottom:1px solid #C9BFA8;margin-top:28px}
+.cols>div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;position:relative}
+.cols i{width:100%;max-width:30px;background:var(--mid);border-radius:4px 4px 0 0}
+.cols em{font-style:normal;font-size:12px;font-weight:700;white-space:nowrap}
+.axis{display:flex;gap:2px;font-size:12px;color:var(--soft);padding:4px 0}.axis span{flex:1;text-align:center;min-width:0;white-space:nowrap}
+.hbar{padding:10px 0}.hbar div{display:flex;justify-content:space-between;gap:10px}.hbar b{white-space:nowrap}
+.hbar i{display:block;height:10px;border-radius:0 4px 4px 0;background:var(--mid);margin-top:4px;min-width:2px}
+[data-tip]{cursor:pointer}
+#tip{position:fixed;z-index:9;background:var(--ink);color:#fff;border-radius:10px;padding:6px 10px;font-size:14px;pointer-events:none;white-space:nowrap}
+details{padding:8px 0;font-size:14px;color:var(--soft)}details table{width:100%;border-collapse:collapse}td{padding:4px 0}td+td{text-align:right}
+#install,#update{padding:16px 16px 0}#install[hidden],#update[hidden],#tip[hidden]{display:none}
+#install .warn,#update .warn{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.brand{display:none;flex-direction:column;justify-content:center;gap:12px;background:var(--green);color:var(--cream);padding:8vw}
+.brand b{font:700 80px 'Cormorant Garamond',Georgia,serif}.brand span{color:var(--gold);font-size:20px}
+.signbox{display:flex;flex-direction:column;gap:14px;padding:32px 20px;max-width:420px;margin:0 auto}
+
+/* Phone: menu sits along the bottom, under your thumb. */
+@media (max-width:899px){
+  .nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);justify-content:space-around;padding:6px 2px calc(6px + env(safe-area-inset-bottom))}
+  .nav a{flex-direction:column;gap:2px;font-size:11px;color:var(--soft);padding:4px 2px;min-width:56px}
+  .nav a[aria-current=page]{color:var(--green)}
+  .nav .badge{position:absolute;top:-2px;right:6px}
+  .nav .wide-only,.nav .logo,.nav .navfoot{display:none}
+  .page h1{font-size:30px}
+}
+/* Computer: menu down the left, wide dashboard. */
 @media (min-width:900px){
-  body{font-size:15px}
-  main#app{max-width:1440px;padding:28px 32px 48px;display:grid;grid-template-columns:340px minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
-  main#app>.warn{grid-column:1/-1}
-  .side,.col{display:flex;flex-direction:column;gap:14px}
-  .side{position:sticky;top:24px}
-  .col h2:first-child{margin-top:0;font-size:15px}.col h2{font-size:15px}
-  .foot{display:flex;flex-direction:column;gap:10px;margin-top:8px}.foot>*{order:0}
-  .card{padding:6px 22px}.row{padding:15px 0}
-  #install,#update{max-width:1440px;padding:16px 32px 0}
+  body{font-size:17px}
+  main#app:not(.login){display:grid;grid-template-columns:260px minmax(0,1fr)}
+  .nav{flex-direction:column;gap:4px;background:var(--green);color:#DCE7E1;padding:24px 14px;position:sticky;top:0;height:100vh;overflow-y:auto}
+  .nav .logo{font:700 44px 'Cormorant Garamond',Georgia,serif;color:var(--cream);padding:0 14px 16px}
+  .nav a{padding:12px 14px;border-radius:14px;font-size:17px}
+  .nav a:hover{background:rgba(255,255,255,.08)}
+  .nav a[aria-current=page]{background:var(--cream);color:var(--green)}
+  .nav .badge{margin-left:auto}.nav .phone-only,.phone-only{display:none}
+  .navfoot{margin-top:auto;padding:14px;font-size:13px;display:flex;flex-direction:column;gap:10px}
+  .page{padding:32px 40px 60px;max-width:1400px;width:100%;gap:22px}
+  h1{font-size:44px}h2{font-size:28px}
+  .tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+  .tile{padding:22px}.tile b{font-size:32px}.tile.hero{grid-column:auto}.tile.hero b{font-size:36px}
+  .card{padding:8px 26px}
+  .filters{grid-template-columns:2fr 1fr 1fr 1fr}.filters input{grid-column:auto}
+  #install,#update{padding:16px 40px 0}
   #install .warn,#update .warn{justify-content:flex-end;gap:20px}
-  .phone-only{display:none}
-  dialog{width:520px}
-  /* sign-in page: brand on the left, form on the right */
-  main#app.login{max-width:none;min-height:100vh;padding:0;grid-template-columns:1fr 1fr;gap:0;align-items:stretch}
-  .login .brand{display:flex}
-  .login .signbox{justify-content:center;width:100%;max-width:380px;margin:auto;padding:32px}
+  main#app.login{min-height:100vh;display:grid;grid-template-columns:1fr 1fr}
+  .login .brand{display:flex}.login .signbox{justify-content:center;width:100%;margin:auto}
 }
-/* Smaller computer window: side panel plus one wide column, so nothing gets squeezed. */
-@media (min-width:900px) and (max-width:1199px){
-  main#app:not(.login){grid-template-columns:320px minmax(0,1fr)}
-  .side{grid-row:span 2}.col{grid-column:2}
-}
-.row>div:first-child{overflow-wrap:anywhere}
-.brand{display:none;flex-direction:column;justify-content:center;gap:12px;background:#0F3D33;color:#F7F3EA;padding:8vw}
-.brand b{font:700 72px 'Cormorant Garamond',Georgia,serif}.brand span{color:#D9B978;font-size:18px}
-.signbox{display:flex;flex-direction:column;gap:14px}
+@media (min-width:1200px){ .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} .grid>.full{grid-column:1/-1} }
 </style>
 </head>
 <body>
 <div id="update" hidden></div>
 <div id="install" hidden></div>
 <main id="app">Loading…</main>
+<div id="tip" hidden></div>
 <!-- Pop-up used to add an expense or look at a receipt. The 60-second refresh never clears it. -->
 <dialog id="sheet"></dialog>
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-28.6';
+const VERSION = '2026-12-28.7';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -86,7 +125,7 @@ const keep = s => { session = s; try { s ? localStorage.setItem('saku', JSON.str
 
 // Text from emails is shown as plain text, never run as code.
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const money = n => (n < 0 ? '-' : '') + 'S$' + Math.abs(n).toFixed(2);
+const money = n => (n < 0 ? '-' : '') + 'S$' + Math.abs(n).toLocaleString('en-SG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const sum = (rows, f) => rows.reduce((a, r) => a + Number(f(r) || 0), 0);
 const sgDay = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Singapore' });
 const sgTime = d => new Date(d).toLocaleTimeString('en-SG', { timeZone: 'Asia/Singapore', hour: 'numeric', minute: '2-digit' });
@@ -130,132 +169,281 @@ function signIn(message) {
   };
 }
 
-let unpaid = [], added = [];
+// ---------- Everything the screens show ----------
+let db = null, unpaid = [], added = [];
+const view = { period: 'month', orders: 'all', month: null, bucket: '', by: '', find: '' };
+const PAID_BY = { cash: 'Cash', paynow: 'PayNow', card: 'Card', other: 'Other' };
+// What a bank payee can be. "spend" ones count as money you spent.
+const PAYEE_KINDS = { merchant: 'A food shop (merchant payout)', driver: 'Delivery driver', supershuttle: 'Super Shuttle driver or cost', personal: 'Personal spending', household: 'Household spending', refund: 'Refund to a customer', own: 'My own account (not spending)' };
+const SPEND_KINDS = ['driver', 'supershuttle', 'personal', 'household'];
+
+// Small line drawings used as icons.
+const ICON = {
+  home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', pay: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 15h2"/>',
+  orders: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>', bike: '<path d="M3 6h11v10H3zM14 9h4l3 4v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  spend: '<path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2"/>', biz: '<path d="M4 21V7l8-4 8 4v14M9 21v-5h6v5M8 10h.01M12 10h.01M16 10h.01"/>',
+  who: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>', backup: '<path d="M12 4v11M7 11l5 5 5-5M4 20h16"/>',
+  more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', plus: '<path d="M12 5v14M5 12h14"/>', earn: '<path d="M4 17l6-6 4 4 6-8M15 7h5v5"/>'
+};
+const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+const PAGES = [['home', 'Dashboard', 'Home', 'home'], ['pay', 'Pay merchants', 'Pay', 'pay'], ['orders', 'Orders', 'Orders', 'orders'], ['spend', 'Spending', 'Spending', 'spend'],
+  ['deliveries', 'Deliveries', '', 'bike'], ['biz', 'Businesses', '', 'biz'], ['who', 'Who is this?', '', 'who'], ['backup', 'Backup', '', 'backup']];
+const page = () => { const p = location.hash.slice(1); return p === 'more' || PAGES.some(x => x[0] === p) ? p : 'home'; };
+
 async function load() {
   if (!session) return signIn();
   try {
     if (!(await api('rpc/is_owner', { method: 'POST', body: '{}' }))) return signIn('This login is not set up as the owner yet (run update_4.sql).');
-    const today = sgDay(Date.now()), since = encodeURIComponent(today + 'T00:00:00+08:00');
-    const [merchants, open, orders, paidToday, deliveries, expenses, payments, status, mine, recent, upcoming] = await Promise.all([
-      api('merchants?select=id,name,paynow,is_evertop'),
-      api('orders?paid_at=is.null&order=delivery_date,order_no'),
-      api(`orders?placed_at=gte.${since}&order=order_no.desc`),
-      api(`orders?paid_at=gte.${since}&order=paid_at.desc`),
-      api(`deliveries?at=gte.${since}&order=at.desc`),
-      api(`expenses?at=gte.${since}&order=at.desc`),
-      api(`payments?paid_at=gte.${since}&order=paid_at.desc`),
-      api('capture_status'),
-      api('expenses?source_id=is.null&order=id.desc&limit=10'),
-      api('orders?select=order_no,merchant_id,placed_at&order=placed_at.desc&limit=300'),
-      api(`orders?delivery_date=gt.${today}&order=delivery_date,order_no`)]);
-    added = mine;
-    unpaid = open;
-    const ids = orders.map(o => o.order_no);
-    const costs = ids.length ? await api(`deliveries?order_no=in.(${ids.join(',')})`) : [];
-    render({ merchants, open, orders, paidToday, deliveries, expenses, payments, status, costs, mine, recent, upcoming });
+    const names = Object.keys(TABLES);
+    const lists = await Promise.all(names.map(everything));
+    const d = Object.fromEntries(names.map((n, i) => [n, lists[i]]));
+    d.hasPaidBy = await api('expenses?select=paid_by&limit=1').then(() => true, () => false);
+    db = d;
+    unpaid = d.orders.filter(o => !o.paid_at);
+    added = d.expenses.filter(x => !x.source_id);
+    draw();
   } catch (err) {
     if (err.auth) return signIn('Please sign in again.');
-    $.innerHTML = `<h1>Saku</h1><div class="warn">Could not load: ${esc(err.message)}. Check your internet.</div><button id="again">Try again</button>`;
-    document.getElementById('again').onclick = load;
+    $.className = 'login';
+    $.innerHTML = `<div class="brand"><b>Saku</b></div><div class="signbox"><h1>Saku</h1><div class="warn">Could not load: ${esc(err.message)}. Check your internet.</div><button id="refresh">Try again</button></div>`;
   }
 }
 
-function render(d) {
-  $.className = '';
-  const name = Object.fromEntries(d.merchants.map(m => [m.id, m]));
+// ---------- Working out the figures ----------
+function figures() {
+  const today = sgDay(Date.now());
+  const shopOf = Object.fromEntries(db.merchants.map(m => [m.id, m]));
+  const isRojak = id => /^ministry of rojak/i.test(shopOf[id].name);
+  const shop = id => shopOf[id].is_evertop ? 'Evertop' : isRojak(id) ? 'Ministry of Rojak' : shopOf[id].name;
+  const newest = db.orders.filter(o => isRojak(o.merchant_id)).sort((a, b) => b.placed_at.localeCompare(a.placed_at))[0];
+  const isOpen = o => !!newest && newest.order_no === o.order_no;       // Rojak's newest invoice stays open
+  const isLater = o => !isRojak(o.merchant_id) && o.delivery_date > today; // pre-orders wait for their day
   const cost = {};
-  d.costs.forEach(x => cost[x.order_no] = (cost[x.order_no] || 0) + Number(x.price));
-  const matched = d.orders.filter(o => cost[o.order_no] !== undefined);
-  const delivery = sum(matched, o => o.delivery_fee) - sum(matched, o => cost[o.order_no]);
-  const lala = sum(d.deliveries, x => x.price), other = sum(d.expenses, x => x.amount);
+  db.deliveries.forEach(x => { if (x.order_no) cost[x.order_no] = (cost[x.order_no] || 0) + Number(x.price); });
+  // every amount that left your pocket, apart from paying shops for orders
+  const spending = [
+    ...db.expenses.map(x => ({ day: sgDay(x.at), at: x.at, who: x.vendor, amount: +x.amount, type: x.category || 'Not set', bucket: x.bucket, by: x.paid_by || '', x })),
+    ...db.deliveries.map(x => ({ day: sgDay(x.at), at: x.at, who: 'Lalamove' + (x.pickup && x.pickup !== 'N/A' ? ' from ' + x.pickup : ''), amount: +x.price, type: 'Delivery', bucket: 'pickngo', by: '', order: x.order_no })),
+    ...db.payments.filter(p => SPEND_KINDS.includes(p.kind)).map(p => ({ day: sgDay(p.paid_at), at: p.paid_at, who: p.payee, amount: +p.amount,
+      type: p.kind === 'driver' ? 'Delivery' : p.kind === 'supershuttle' ? 'Transport' : 'Bank payment',
+      bucket: p.kind === 'driver' ? 'pickngo' : p.kind, by: 'paynow' }))
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  return { today, shopOf, shop, isOpen, isLater, cost, spending,
+    due: unpaid.filter(o => !isOpen(o) && !isLater(o)), waiting: unpaid.filter(isOpen), later: unpaid.filter(isLater),
+    unknown: db.payments.filter(p => p.kind === 'unknown') };
+}
+const from = period => {
+  const t = sgDay(Date.now());
+  if (period === 'today') return t;
+  if (period === 'week') return sgDay(Date.now() - 6 * 86400000);
+  if (period === 'month') return t.slice(0, 7) + '-01';
+  return '0000';
+};
+function totals(f, since) {
+  const orders = db.orders.filter(o => sgDay(o.placed_at) >= since);
+  const spend = f.spending.filter(x => x.day >= since);
+  const matched = orders.filter(o => f.cost[o.order_no] !== undefined);
+  return { orders, spend, matched, earned: sum(orders, o => o.earned), sales: sum(orders, o => o.subtotal),
+    gain: sum(matched, o => o.delivery_fee) - sum(matched, o => f.cost[o.order_no]), spent: sum(spend, x => x.amount) };
+}
 
+// ---------- Building blocks ----------
+const card = (title, rows, empty, extra = '') => `<div class="card ${extra}"><h2>${title}</h2>${rows || `<div class="row"><small>${empty}</small></div>`}</div>`;
+const line = (ic, title, notes, amount, under = '') => `<div class="row"><div class="ic">${icon(ic)}</div><div class="lead"><b>${title}</b>${notes.filter(Boolean).map(n => `<small>${n}</small>`).join('')}</div><div class="amt">${amount}${under}</div></div>`;
+const tile = (ic, label, value, note = '', cls = '', href = '') => `<${href ? `a href="#${href}"` : 'div'} class="tile ${cls}"><div class="ic">${icon(ic)}</div><small>${label}</small><b class="${value.startsWith('-') ? 'neg' : ''}">${value}</b>${note ? `<small>${note}</small>` : ''}</${href ? 'a' : 'div'}>`;
+const tabs = (key, list) => `<div class="tabs">${list.map(([v, t]) => `<button data-tab="${key}:${v}" aria-pressed="${view[key] === v}">${t}</button>`).join('')}</div>`;
+const title = (name, acts = '') => `<div class="head"><h1>${name}</h1><div class="acts">${acts}<button class="light" id="refresh">Refresh</button></div></div>`;
+const addButton = () => `<button id="add">${icon('plus')} Add expense</button>`;
+
+// Upright bars, one per day. Tap or point at a bar to see the amount.
+function dayChart(name, rows) {
+  const days = Array.from({ length: 14 }, (_, i) => sgDay(Date.now() - (13 - i) * 86400000));
+  const by = Object.fromEntries(days.map(k => [k, 0]));
+  rows.forEach(r => { if (r.day in by) by[r.day] += r.amount; });
+  const top = Math.max(...Object.values(by), 0);
+  return `<div class="card"><h2>${name}</h2>
+    <div class="cols">${days.map(k => `<div data-tip="${shortDate(k)}: ${money(by[k])}">${top && by[k] === top ? `<em>${money(top)}</em>` : ''}<i style="height:${top ? Math.max(0, by[k]) / top * 85 : 0}%"></i></div>`).join('')}</div>
+    <div class="axis">${days.map((k, i) => `<span>${i % 3 === 1 ? shortDate(k) : ''}</span>`).join('')}</div>
+    <details><summary>Show as a list</summary><table>${days.filter(k => by[k]).reverse().map(k => `<tr><td>${shortDate(k)}</td><td>${money(by[k])}</td></tr>`).join('') || '<tr><td>Nothing in the last 14 days</td></tr>'}</table></details></div>`;
+}
+// Sideways bars, biggest first.
+function sideChart(name, pairs, empty) {
+  const list = Object.entries(pairs).sort((a, b) => b[1] - a[1]);
+  const top = list.length ? list[0][1] : 0;
+  return `<div class="card"><h2>${name}</h2>${list.map(([k, v]) => `<div class="hbar" data-tip="${esc(k)}: ${money(v)}"><div><span>${esc(k)}</span><b>${money(v)}</b></div><i style="width:${top > 0 ? Math.max(0, v) / top * 100 : 0}%"></i></div>`).join('') || `<div class="row"><small>${empty}</small></div>`}</div>`;
+}
+const group = (rows, key, val) => rows.reduce((a, r) => (a[key(r)] = (a[key(r)] || 0) + Number(val(r)), a), {});
+
+const spendLine = s => line(s.type === 'Delivery' ? 'bike' : 'spend', esc(s.who),
+  [[shortDate(s.day), BUCKETS[s.bucket] || s.bucket, s.type !== 'Not set' && s.type, PAID_BY[s.by]].filter(Boolean).map(esc).join(' · '),
+    s.order ? 'Order ' + s.order : ''], money(s.amount),
+  s.x && !s.x.source_id ? `<div class="links">${s.x.receipt_path ? `<button class="light" data-see="${s.x.id}">Receipt</button>` : ''}<button class="light" data-del="${s.x.id}">Delete</button></div>` : '');
+
+// one line per shop, with its PayNow number and a Mark paid button
+function payRows(f, list) {
+  const g = {};
+  list.forEach(o => (g[f.shop(o.merchant_id)] = g[f.shop(o.merchant_id)] || { paynow: f.shopOf[o.merchant_id].paynow, orders: [] }).orders.push(o));
+  return Object.entries(g).map(([who, x]) => line('pay', esc(who), [
+    x.paynow ? 'PayNow ' + esc(x.paynow) + ` <button class="light" data-copy="${esc(x.paynow)}">Copy</button>` : 'No PayNow number saved',
+    ...x.orders.map(o => `Order ${o.order_no}, for ${shortDate(o.delivery_date)}: ${money(+o.payout)}`)],
+    money(sum(x.orders, o => o.payout)), `<br><button class="light" data-paid="${x.orders.map(o => o.order_no).join(',')}" data-who="${esc(who)}">Mark paid</button>`)).join('');
+}
+const orderLine = (f, o) => line('orders', `${o.order_no} · ${esc(f.shopOf[o.merchant_id].name)}`, [
+  `Placed ${shortDate(sgDay(o.placed_at))}${o.delivery_date > sgDay(o.placed_at) ? ` · <b>pre-order for ${shortDate(o.delivery_date)}</b>` : ''}`,
+  `Food ${money(+o.subtotal)} · you earn ${money(+o.earned)}`,
+  `Delivery charged ${money(+o.delivery_fee)} · ${f.cost[o.order_no] === undefined ? 'cost not in yet' : 'cost ' + money(f.cost[o.order_no])}`],
+  'Pay ' + money(+o.payout), `<small>${o.paid_at ? 'Paid' : f.isOpen(o) ? 'Pay on next order' : f.isLater(o) ? 'Pay on the day' : 'Due now'}</small>`);
+
+// ---------- The screens ----------
+const SCREENS = {
+  home(f) {
+    const t = totals(f, from(view.period));
+    const two = since => db.orders.filter(o => sgDay(o.placed_at) >= since).map(o => ({ day: sgDay(o.placed_at), amount: +o.earned }));
+    return title('Dashboard', addButton()) +
+      tabs('period', [['today', 'Today'], ['week', '7 days'], ['month', 'This month'], ['all', 'All']]) +
+      `<div class="tiles">${tile('pay', 'To pay merchants now', money(sum(f.due, o => o.payout)),
+        [f.later.length && money(sum(f.later, o => o.payout)) + ' in pre-orders', f.waiting.length && money(sum(f.waiting, o => o.payout)) + ' open with Rojak'].filter(Boolean).join(' · '), 'hero', 'pay')}
+      ${tile('earn', 'Commission earned', money(t.earned), `${t.orders.length} order(s), food sales ${money(t.sales)}`, '', 'orders')}
+      ${tile('bike', 'Delivery gain or loss', money(t.gain), t.matched.length ? `${t.matched.length} order(s) with a cost` : 'No delivery costs matched yet', '', 'deliveries')}
+      ${tile('spend', 'Spent', money(t.spent), `${t.spend.length} item(s)`, '', 'spend')}</div>
+      ${f.unknown.length ? `<div class="warn">${f.unknown.length} bank payment(s) not recognised. <a href="#who">Tell Saku who they are</a></div>` : ''}
+      <div class="grid">${dayChart('Spending, last 14 days', f.spending)}${dayChart('Commission, last 14 days', two(sgDay(Date.now() - 13 * 86400000)))}
+      ${sideChart('Where the money went', group(t.spend, x => x.type, x => x.amount), 'Nothing spent in this period.')}
+      ${sideChart('Commission by shop', group(t.orders, o => f.shop(o.merchant_id), o => o.earned), 'No orders in this period.')}
+      ${card('Who to pay', payRows(f, f.due), 'Nothing to pay now.')}
+      ${card('Latest spending', f.spending.slice(0, 5).map(spendLine).join(''), 'Nothing recorded yet.')}</div>`;
+  },
+  pay(f) {
+    const paid = db.orders.filter(o => o.paid_at && sgDay(o.paid_at) >= sgDay(Date.now() - 13 * 86400000)).sort((a, b) => b.paid_at.localeCompare(a.paid_at));
+    return title('Pay merchants') + `<div class="grid">
+      ${card('Pay now · ' + money(sum(f.due, o => o.payout)), payRows(f, f.due), 'Nothing to pay now.')}
+      ${card('Pre-orders · pay on the day', payRows(f, f.later), 'No pre-orders waiting.')}
+      ${card('Open invoice · Ministry of Rojak', payRows(f, f.waiting), 'No open invoice.')}
+      ${card('Paid in the last 14 days', paid.map(o => line('orders', `${o.order_no} · ${esc(f.shopOf[o.merchant_id].name)}`,
+        [shortDate(sgDay(o.paid_at)) + ' · ' + (o.paid_ref === 'manual' ? 'marked by you' : 'matched to your bank email')], money(+o.payout),
+        o.paid_ref === 'manual' ? `<br><button class="light" data-undo="${o.order_no}">Undo</button>` : '')).join(''), 'Nothing paid yet.')}</div>
+      <small>"Mark paid" only records it in Saku. It never moves money.</small>`;
+  },
+  orders(f) {
+    const pick = { all: () => true, unpaid: o => !o.paid_at, pre: o => o.delivery_date > f.today }[view.orders];
+    const list = db.orders.filter(pick).sort((a, b) => b.order_no - a.order_no);
+    return title('Orders') + tabs('orders', [['all', 'All'], ['unpaid', 'Not paid'], ['pre', 'Pre-orders']]) +
+      card(`${list.length} order(s)`, list.slice(0, 200).map(o => orderLine(f, o)).join(''), 'No orders here.');
+  },
+  deliveries(f) {
+    const t = totals(f, '0000');
+    const rows = db.orders.filter(o => f.cost[o.order_no] !== undefined).sort((a, b) => b.order_no - a.order_no)
+      .map(o => { const g = o.delivery_fee - f.cost[o.order_no]; return line('bike', `${o.order_no} · ${esc(f.shopOf[o.merchant_id].name)}`,
+        [`Customer paid ${money(+o.delivery_fee)} · Lalamove ${money(f.cost[o.order_no])}`], `<span class="${g < 0 ? 'neg' : ''}">${money(g)}</span>`, `<small>${g < 0 ? 'Loss' : 'Gain'}</small>`); }).join('');
+    const loose = db.deliveries.filter(x => !x.order_no).map(x => line('bike', 'Lalamove ' + esc(x.pickup || ''), [shortDate(sgDay(x.at)) + ' · no order matched'], money(+x.price))).join('');
+    const none = db.orders.filter(o => f.cost[o.order_no] === undefined).length;
+    return title('Deliveries') + `<div class="tiles">${tile('earn', 'Gain or loss so far', money(t.gain))}${tile('orders', 'Orders still without a cost', String(none))}</div>
+      <div class="grid">${card('Order by order', rows, 'No Lalamove costs matched yet. They appear when Lalamove emails arrive.')}${card('Costs with no order', loose, 'None.')}</div>`;
+  },
+  spend(f) {
+    const months = [...new Set([f.today.slice(0, 7), ...f.spending.map(x => x.day.slice(0, 7))])].sort().reverse();
+    if (view.month === null) view.month = months[0];
+    const opt = (list, chosen) => list.map(([v, t]) => `<option value="${v}" ${v === chosen ? 'selected' : ''}>${esc(t)}</option>`).join('');
+    return title('Spending', addButton()) + `<div class="filters">
+      <input data-view="find" placeholder="Search shop or type" value="${esc(view.find)}">
+      <select data-view="month" aria-label="Month">${opt([['', 'All months'], ...months.map(m => [m, new Date(m + '-15').toLocaleDateString('en-SG', { month: 'long', year: 'numeric' })])], view.month)}</select>
+      <select data-view="bucket" aria-label="Who it is for">${opt([['', 'Everyone'], ...Object.entries(BUCKETS)], view.bucket)}</select>
+      <select data-view="by" aria-label="Paid by">${opt([['', 'Any payment'], ...Object.entries(PAID_BY)], view.by)}</select></div>
+      <div id="list">${SCREENS.spendList(f)}</div>`;
+  },
+  spendList(f) {
+    const q = view.find.trim().toLowerCase();
+    const list = f.spending.filter(x => (!view.month || x.day.startsWith(view.month)) && (!view.bucket || x.bucket === view.bucket) &&
+      (!view.by || x.by === view.by) && (!q || (x.who + ' ' + x.type).toLowerCase().includes(q)));
+    return `<div class="grid">${sideChart('By type', group(list, x => x.type, x => x.amount), 'Nothing found.')}
+      ${sideChart('By who it is for', group(list, x => BUCKETS[x.bucket] || x.bucket, x => x.amount), 'Nothing found.')}
+      ${card(`${list.length} item(s) · ${money(sum(list, x => x.amount))}`, list.slice(0, 200).map(spendLine).join(''), 'Nothing found.', 'full')}</div>`;
+  },
+  biz(f) {
+    const t = totals(f, from(view.period));
+    const rows = (bucket) => t.spend.filter(x => x.bucket === bucket);
+    const simple = (label, bucket) => card(`${label} · spent ${money(sum(rows(bucket), x => x.amount))}`, rows(bucket).slice(0, 5).map(spendLine).join(''), 'Nothing recorded. Add an expense and choose this under "Who is it for".');
+    const stat = (k, v) => `<div class="row"><span>${k}</span><b class="${v.startsWith('-') ? 'neg' : ''}">${v}</b></div>`;
+    const debt = db.merchants.filter(m => m.is_evertop).map(m => {
+      const extra = sum(db.orders.filter(o => o.merchant_id === m.id && o.paid_at), o => o.payout - o.subtotal * 0.85);
+      return m.debt_opening === null ? line('biz', esc(m.name), ['Run update_7.sql to start tracking'], '')
+        : line('biz', esc(m.name), [`Started at ${money(+m.debt_opening)} · paid down ${money(extra)}`], money(m.debt_opening - extra), '<small>still owed</small>');
+    }).join('');
+    const other = sum(rows('pickngo').filter(x => x.type !== 'Delivery'), x => x.amount);
+    return title('Businesses') + tabs('period', [['today', 'Today'], ['week', '7 days'], ['month', 'This month'], ['all', 'All']]) + `<div class="grid">
+      ${card('Pick &amp; Go SG', stat('Food sales', money(t.sales)) + stat('Commission earned', money(t.earned)) + stat('Delivery gain or loss', money(t.gain)) + stat('Other business spending', money(other)) + stat('Left over', money(t.earned + t.gain - other)))}
+      ${card('Evertop debt', debt + '<small>Counts only orders recorded in Saku and marked paid. Payments earlier in 2026 are not loaded yet, so the real balance should be lower.</small>')}
+      ${simple('Super Shuttle', 'supershuttle')}${simple('PantryChef', 'pantrychef')}${simple('Household', 'household')}${simple('Personal', 'personal')}</div>
+      <small>Saku does not capture Super Shuttle or PantryChef income yet.</small>`;
+  },
+  who(f) {
+    const opts = `<option value="">Choose…</option>` + Object.entries(PAYEE_KINDS).filter(([k]) => k !== 'merchant').map(([k, t]) => `<option value="${k}">${t}</option>`).join('') +
+      `<optgroup label="A food shop">${db.merchants.map(m => `<option value="merchant:${m.id}">${esc(m.name)}</option>`).join('')}</optgroup>`;
+    const ask = (payee, note, amount) => `<div class="row"><div class="ic">${icon('who')}</div><div class="lead"><b>${esc(payee)}</b><small>${note}</small><select data-payee="${esc(payee)}" aria-label="Who is ${esc(payee)}">${opts}</select></div><div class="amt">${amount}</div></div>`;
+    const names = [...new Set(f.unknown.map(p => p.payee))];
+    const unknown = names.map(n => { const l = f.unknown.filter(p => p.payee === n); return ask(n, `${l.length} payment(s), last on ${shortDate(sgDay(l.map(p => p.paid_at).sort().pop()))}`, money(sum(l, p => p.amount))); }).join('');
+    const known = db.payees.map(y => ask(y.payee, 'Now: ' + esc(y.kind === 'merchant' && f.shopOf[y.merchant_id] ? f.shopOf[y.merchant_id].name : PAYEE_KINDS[y.kind] || y.kind) + '. Choose again to change.', '')).join('');
+    return title('Who is this?') + `<small>Choose once. Saku remembers the name for next time.</small><div class="grid">
+      ${card('Not recognised', unknown, 'Every payment is recognised.')}${card('Names Saku remembers', known, 'None yet.')}</div>`;
+  },
+  backup() {
+    return title('Backup') + card('Keep a copy of your records', `<div class="row"><div class="ic">${icon('backup')}</div><div class="lead"><b>Full backup</b><small>Everything except receipt photos.</small></div><button data-backup="full">Download full backup</button></div>
+      <div class="row"><div class="ic">${icon('orders')}</div><div class="lead"><b>For Excel</b><small>Easy to read and filter.</small></div><button data-backup="excel">Download for Excel</button></div>
+      <div class="row"><small id="last-backup">${lastBackup()}</small></div>`) + '<small>Keep these files private. Never upload them to GitHub.</small>';
+  },
+  more() {
+    return title('More') + card('Menu', PAGES.filter(p => !p[2]).map(p => `<a class="row" href="#${p[0]}" style="color:inherit;text-decoration:none"><div class="ic">${icon(p[3])}</div><div class="lead"><b>${p[1]}</b></div></a>`).join('')) +
+      `<button class="light" id="out">Sign out</button><small>Version ${VERSION}</small>`;
+  }
+};
+
+function draw() {
+  if (!db) return;
+  const f = figures(), p = page();
+  $.className = '';
   const warnings = ['business', 'personal'].map(box => {
-    const s = d.status.find(x => x.mailbox === box);
+    const s = db.capture_status.find(x => x.mailbox === box);
     const label = box === 'business' ? 'orderpickngo' : 'monsterbaby84';
     if (!s || Date.now() - new Date(s.last_run) > 20 * 60000) return `Capture has stopped for ${label}.`;
     return s.unreadable > 0 ? `${s.unreadable} email(s) in ${label} could not be read.` : '';
   }).filter(Boolean);
-
-  // Ministry of Rojak only: its newest invoice stays open until its next order comes in.
-  // Every other shop: due now, except a pre-order, which waits for its delivery day.
-  const today = sgDay(Date.now());
-  const rojak = id => /^ministry of rojak/i.test(name[id].name);
-  const shop = id => name[id].is_evertop ? 'Evertop' : rojak(id) ? 'Ministry of Rojak' : name[id].name;
-  const newest = d.recent.find(o => rojak(o.merchant_id));  // the list is newest first
-  const isOpen = o => !!newest && newest.order_no === o.order_no;
-  const waiting = d.open.filter(isOpen);
-  const isLater = o => !rojak(o.merchant_id) && o.delivery_date > today;
-  const later = d.open.filter(isLater);
-  const due = d.open.filter(o => !isOpen(o) && !isLater(o));
-  const forDay = o => o.delivery_date > today ? `<small><b>Pre-order for ${shortDate(o.delivery_date)}</b></small>` : '';
-
-  // one line per shop, with its PayNow number and a Mark paid button
-  const payRows = list => {
-    const groups = {};
-    list.forEach(o => (groups[shop(o.merchant_id)] = groups[shop(o.merchant_id)] || { paynow: name[o.merchant_id].paynow, orders: [] }).orders.push(o));
-    return Object.entries(groups).map(([merchant, g]) => `<div class="row"><div><b>${esc(merchant)}</b>
-    <small>${g.paynow ? 'PayNow ' + esc(g.paynow) + ` <button class="light" data-copy="${esc(g.paynow)}">Copy</button>` : 'No PayNow number saved'}</small>
-    ${g.orders.map(o => `<small>Order ${o.order_no}, for ${shortDate(o.delivery_date)}: ${money(+o.payout)}</small>`).join('')}</div>
-    <div class="amt">${money(sum(g.orders, o => o.payout))}<br><button class="light" data-paid="${g.orders.map(o => o.order_no).join(',')}" data-who="${esc(merchant)}">Mark paid</button></div></div>`).join('');
-  };
-  const toPay = payRows(due), openRows = payRows(waiting);
-
-  const scheduled = d.upcoming.map(o => `<div class="row"><div><b>${shortDate(o.delivery_date)} · ${esc(name[o.merchant_id].name)}</b>
-    <small>Order ${o.order_no} · food ${money(+o.subtotal)} · you earn ${money(+o.earned)}</small></div>
-    <div class="amt">${money(+o.payout)}<small>${o.paid_at ? 'Paid' : isOpen(o) ? 'Pay on next order' : isLater(o) ? 'Pay on the day' : 'Due now'}</small>
-    ${!o.paid_at && isLater(o) ? `<button class="light" data-paid="${o.order_no}" data-who="${esc(shop(o.merchant_id))}">Mark paid</button>` : ''}</div></div>`).join('');
-
-  const orderRows = d.orders.map(o => `<div class="row"><div><b>${o.order_no} · ${esc(name[o.merchant_id].name)}</b>${forDay(o)}
-    <small>Food ${money(+o.subtotal)} · you earn ${money(+o.earned)}</small>
-    <small>Delivery charged ${money(+o.delivery_fee)} · ${cost[o.order_no] === undefined ? 'cost not in yet' : 'cost ' + money(cost[o.order_no])}</small></div>
-    <div class="amt">Pay ${money(+o.payout)}<small>${o.paid_at ? 'Paid' : 'Not paid'}</small></div></div>`).join('');
-
-  const spent = d.deliveries.map(x => row('Lalamove' + (x.pickup && x.pickup !== 'N/A' ? ' from ' + x.pickup : ''), sgTime(x.at) + (x.order_no ? ' · order ' + x.order_no : ' · no order matched'), x.price))
-    .concat(d.expenses.map(x => row(x.vendor, sgTime(x.at) + (x.category ? ' · ' + x.category : ''), x.amount))).join('');
-  const unknown = d.payments.filter(p => p.kind === 'unknown').map(p => row(p.payee, sgTime(p.paid_at) + ' · not recognised yet', p.amount)).join('');
-  const paid = d.paidToday.map(o => `<div class="row"><div><b>${o.order_no} · ${esc(name[o.merchant_id].name)}</b><small>${o.paid_ref === 'manual' ? 'Marked by you' : 'Matched to your bank email'}</small></div>
-    <div class="amt">${money(+o.payout)}${o.paid_ref === 'manual' ? `<br><button class="light" data-undo="${o.order_no}">Undo</button>` : ''}</div></div>`).join('');
-
-  const mine = d.mine.map(x => `<div class="row"><div><b>${esc(x.vendor)}</b>
-    <small>${esc([shortDate(sgDay(x.at)), BUCKETS[x.bucket] || x.bucket, x.category].filter(Boolean).join(' · '))}</small></div>
-    <div class="amt">${money(+x.amount)}<div class="links">${x.receipt_path ? `<button class="light" data-see="${x.id}">Receipt</button>` : ''}<button class="light" data-del="${x.id}">Delete</button></div></div></div>`).join('');
-
-  const card = (title, rows, empty) => `<h2>${title}</h2><div class="card">${rows || `<div class="row"><small>${empty}</small></div>`}</div>`;
-  $.innerHTML = `${warnings.map(w => `<div class="warn">${esc(w)}</div>`).join('')}
-    <div class="side">
-      <div class="top"><h1>Saku</h1><button class="light" id="refresh">Refresh</button></div>
-      <div class="hero"><span class="gold">To pay merchants now</span><div class="big">${money(sum(due, o => o.payout))}</div>
-        ${later.length ? `<small>Plus ${money(sum(later, o => o.payout))} for pre-orders on later days</small>` : ''}
-        ${waiting.length ? `<small>Plus ${money(sum(waiting, o => o.payout))} open with Ministry of Rojak</small>` : ''}
-        <div class="stats">
-          <div><small>Commission today</small><b>${money(sum(d.orders, o => o.earned))}</b></div>
-          <div><small>Delivery gain/loss</small><b>${money(delivery)}</b></div>
-          <div><small>Spent today</small><b>${money(lala + other)}</b></div>
-        </div></div>
-      <button id="add">+ Add expense</button>
-      <div class="foot"><button class="light" data-backup="full">Download full backup</button>
-      <button class="light" data-backup="excel">Download for Excel</button>
-      <small id="last-backup" style="text-align:center;color:#5C675F">${lastBackup()}</small>
-      <button class="light" id="out">Sign out</button>
-      <small style="text-align:center;color:#5C675F">Version ${VERSION}</small></div>
-    </div>
-    <div class="col">
-      ${card('Who to pay', toPay, 'Nothing to pay now.')}
-      ${openRows ? card('Open invoice (pay when the next order comes)', openRows) : ''}
-      ${card('Orders received today', orderRows, 'No new orders yet today.')}
-      ${scheduled ? card('Scheduled orders (pre-orders)', scheduled) : ''}
-    </div>
-    <div class="col">
-      ${card('Spent today (deliveries and purchases)', spent, 'Nothing yet today.')}
-      ${unknown ? card('Other payments today', unknown) : ''}
-      ${paid ? card('Paid today', paid) : ''}
-      ${mine ? card('Added by you (last 10)', mine) : ''}
-    </div>`;
-  document.getElementById('refresh').onclick = load;
-  document.getElementById('out').onclick = () => signIn();
-  document.getElementById('add').onclick = addExpense;
+  const badge = { pay: new Set(f.due.map(o => f.shop(o.merchant_id))).size, who: f.unknown.length };
+  const link = (id, label, ic, cls, on) => `<a href="#${id}" class="${cls}" ${on ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span>${badge[id] ? `<span class="badge">${badge[id]}</span>` : ''}</a>`;
+  $.innerHTML = `<nav class="nav"><div class="logo">Saku</div>
+    ${PAGES.map(([id, long, short, ic]) => link(id, `<span class="wide-only">${long}</span><span class="phone-only">${short}</span>`, ic, short ? '' : 'wide-only', p === id)).join('')}
+    ${link('more', 'More', 'more', 'phone-only', p === 'more' || !PAGES.find(x => x[0] === p)?.[2])}
+    <div class="navfoot"><button class="light" id="out">Sign out</button><span>Version ${VERSION}</span></div></nav>
+    <div class="page">${warnings.map(w => `<div class="warn">${esc(w)}</div>`).join('')}${SCREENS[p](f)}</div>`;
 }
-const row = (title, note, amount) => `<div class="row"><div><b>${esc(title)}</b><small>${esc(note)}</small></div><div class="amt">${money(+amount)}</div></div>`;
+window.addEventListener('hashchange', () => { document.getElementById('tip').hidden = true; draw(); window.scrollTo(0, 0); });
+
+// Search box and drop-downs
+$.addEventListener('input', ev => {
+  const k = ev.target.dataset.view; if (!k) return;
+  view[k] = ev.target.value;
+  document.getElementById('list').innerHTML = SCREENS.spendList(figures());
+});
+$.addEventListener('change', async ev => {
+  const el = ev.target; if (!el.dataset.payee || !el.value) return;
+  const [kind, id] = el.value.split(':');
+  const chosen = el.options[el.selectedIndex].text;
+  if (!confirm(`${el.dataset.payee}\nRemember as: ${chosen}?`)) { el.value = ''; return; }
+  try { await api('rpc/learn_payee', { method: 'POST', body: JSON.stringify({ p_payee: el.dataset.payee, p_kind: kind, p_merchant: id ? +id : null }) }); }
+  catch (err) { alert('Not saved: ' + err.message + '. If you have not run update_7.sql yet, run it first.'); }
+  el.blur(); load();
+});
+
+// The little label that appears on a chart bar
+const tip = document.getElementById('tip');
+function showTip(ev) {
+  const t = ev.target.closest?.('[data-tip]');
+  tip.hidden = !t; if (!t) return;
+  tip.textContent = t.dataset.tip;
+  tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, ev.clientX - tip.offsetWidth / 2)) + 'px';
+  tip.style.top = (ev.clientY - 44) + 'px';
+}
+document.addEventListener('pointermove', showTip);
+document.addEventListener('pointerdown', showTip);
 
 // ---------- Backup: a copy of your records, saved to this computer or phone ----------
 // Each list is named with the column used to read it in a steady order.
@@ -289,7 +477,7 @@ function excelCopy(d) {
     ...d.orders.map(o => [sgDay(o.placed_at), 'Order', name[o.merchant_id], num(o.payout), o.paid_at ? 'Paid ' + sgDay(o.paid_at) : 'Not paid', String(o.order_no), num(o.earned), 'Delivery date ' + o.delivery_date]),
     ...d.payments.map(p => [sgDay(p.paid_at), 'Bank payment', p.payee, num(p.amount), '', p.ref, '', p.kind]),
     ...d.deliveries.map(x => [sgDay(x.at), 'Delivery cost', x.pickup || 'Lalamove', num(x.price), '', x.lalamove_id, '', x.order_no ? 'Order ' + x.order_no : '']),
-    ...d.expenses.map(x => [sgDay(x.at), 'Expense', x.vendor, num(x.amount), '', x.source_id || 'added by you', '', [BUCKETS[x.bucket] || x.bucket, x.category].filter(Boolean).join(', ')])
+    ...d.expenses.map(x => [sgDay(x.at), 'Expense', x.vendor, num(x.amount), '', x.source_id || 'added by you', '', [BUCKETS[x.bucket] || x.bucket, x.category, PAID_BY[x.paid_by]].filter(Boolean).join(', ')])
   ].sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]));
   const head = ['Date', 'Type', 'Who', 'Amount S$', 'Status', 'Reference', 'You earned S$', 'Note'];
   // the first invisible character tells Excel the text is UTF-8
@@ -337,6 +525,8 @@ function addExpense() {
     <label>Shop or what it was<input id="x-vendor" maxlength="80" required></label>
     <label>Who is it for<select id="x-bucket">${Object.entries(BUCKETS).map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select></label>
     <label>Type (optional)<select id="x-kind"><option value="">Not set</option>${KINDS.map(k => `<option>${k}</option>`).join('')}</select></label>
+    <label>Paid by<select id="x-by" ${db.hasPaidBy ? '' : 'disabled'}><option value="">${db.hasPaidBy ? 'Not set' : 'Run update_7.sql first'}</option>${Object.entries(PAID_BY).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>
+    <small id="x-twice" hidden>If this PayNow came from your UOB account, the bank email already records it. Label it under "Who is this?" instead, so it is not counted twice.</small>
     <label>Date<input id="x-date" type="date" value="${today}" max="${today}" required></label>
     <div class="two"><button type="button" class="light phone-only" id="x-cam">Take photo</button><button type="button" class="light" id="x-pick">Choose photo</button></div>
     <input id="x-camfile" type="file" accept="image/*" capture="environment" hidden><input id="x-pickfile" type="file" accept="image/*" hidden>
@@ -350,6 +540,7 @@ function addExpense() {
     el(kind + 'file').onchange = e => { file = e.target.files[0] || file; el('note').textContent = file ? 'Receipt photo added.' : 'No receipt photo yet.'; };
   }
   el('cancel').onclick = () => sheet.close();
+  el('by').onchange = () => el('twice').hidden = el('by').value !== 'paynow';
   sheet.querySelector('form').onsubmit = async ev => {
     ev.preventDefault();
     el('save').disabled = true; el('save').textContent = 'Saving…'; el('err').hidden = true;
@@ -363,7 +554,7 @@ function addExpense() {
         await photo('POST', name, small); path = name;
       }
       const day = el('date').value;
-      await api('expenses', { method: 'POST', body: JSON.stringify({ amount, vendor, bucket: el('bucket').value, category: el('kind').value || null,
+      await api('expenses', { method: 'POST', body: JSON.stringify({ amount, vendor, bucket: el('bucket').value, category: el('kind').value || null, ...(el('by').value ? { paid_by: el('by').value } : {}),
         at: day === sgDay(Date.now()) ? new Date().toISOString() : day + 'T12:00:00+08:00', ...(path ? { receipt_path: path } : {}) }) });
       sheet.close(); load();
     } catch (err) {
@@ -387,6 +578,10 @@ async function seeReceipt(x) {
 // "Mark paid" only records it in Saku. It never moves money.
 $.addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
+  if (b.id === 'add') return addExpense();
+  if (b.id === 'refresh') return load();
+  if (b.id === 'out') return signIn();
+  if (b.dataset.tab) { const [k, v] = b.dataset.tab.split(':'); view[k] = v; return draw(); }
   try {
     if (b.dataset.backup) {
       try { await backup(b.dataset.backup, b); document.getElementById('last-backup').textContent = lastBackup(); }
@@ -453,7 +648,8 @@ setInterval(checkVersion, 10 * 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
 
 load();
-setInterval(() => { if (session && !document.hidden) load(); }, 60000);
+// do not redraw while you are typing or choosing something
+setInterval(() => { if (session && !document.hidden && !sheet.open && !/INPUT|SELECT/.test(document.activeElement.tagName)) load(); }, 60000);
 </script>
 </body>
 </html>
