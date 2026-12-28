@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;500;700&display=swap">
 <style>
 body{margin:0;background:#F7F3EA;color:#17241F;font:14px/1.45 Manrope,system-ui,sans-serif}
-main{max-width:460px;margin:0 auto;padding:24px 18px 48px;display:flex;flex-direction:column;gap:14px}
+main{box-sizing:border-box;max-width:460px;margin:0 auto;padding:24px 18px 48px;display:flex;flex-direction:column;gap:14px}
 h1,.big{font-family:'Cormorant Garamond',Georgia,serif;color:#0F3D33;margin:0}
 h1{font-size:34px}h2{font-size:13px;color:#5C675F;margin:8px 0 0}
 .top,.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
@@ -35,6 +35,37 @@ label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5C675F}
 .two{display:flex;gap:8px}.two button{flex:1}.links{display:flex;gap:6px;justify-content:flex-end;margin-top:4px}
 #install,#update{max-width:460px;margin:0 auto;padding:16px 18px 0}#install[hidden],#update[hidden]{display:none}
 #install .warn,#update .warn{display:flex;justify-content:space-between;align-items:center;gap:12px}
+/* Phone: everything in one column. The wrappers below only matter on a computer. */
+.side,.col,.foot{display:contents}.foot>*{order:1}
+
+/* Computer (wide window): a real desktop layout. */
+@media (min-width:900px){
+  body{font-size:15px}
+  main#app{max-width:1440px;padding:28px 32px 48px;display:grid;grid-template-columns:340px minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+  main#app>.warn{grid-column:1/-1}
+  .side,.col{display:flex;flex-direction:column;gap:14px}
+  .side{position:sticky;top:24px}
+  .col h2:first-child{margin-top:0;font-size:15px}.col h2{font-size:15px}
+  .foot{display:flex;flex-direction:column;gap:10px;margin-top:8px}.foot>*{order:0}
+  .card{padding:6px 22px}.row{padding:15px 0}
+  #install,#update{max-width:1440px;padding:16px 32px 0}
+  #install .warn,#update .warn{justify-content:flex-end;gap:20px}
+  .phone-only{display:none}
+  dialog{width:520px}
+  /* sign-in page: brand on the left, form on the right */
+  main#app.login{max-width:none;min-height:100vh;padding:0;grid-template-columns:1fr 1fr;gap:0;align-items:stretch}
+  .login .brand{display:flex}
+  .login .signbox{justify-content:center;width:100%;max-width:380px;margin:auto;padding:32px}
+}
+/* Smaller computer window: side panel plus one wide column, so nothing gets squeezed. */
+@media (min-width:900px) and (max-width:1199px){
+  main#app:not(.login){grid-template-columns:320px minmax(0,1fr)}
+  .side{grid-row:span 2}.col{grid-column:2}
+}
+.row>div:first-child{overflow-wrap:anywhere}
+.brand{display:none;flex-direction:column;justify-content:center;gap:12px;background:#0F3D33;color:#F7F3EA;padding:8vw}
+.brand b{font:700 72px 'Cormorant Garamond',Georgia,serif}.brand span{color:#D9B978;font-size:18px}
+.signbox{display:flex;flex-direction:column;gap:14px}
 </style>
 </head>
 <body>
@@ -46,7 +77,7 @@ label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5C675F}
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-28.2';
+const VERSION = '2026-12-28.3';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -88,9 +119,10 @@ async function api(path, options = {}) {
 
 function signIn(message) {
   keep(null);
-  $.innerHTML = `<h1>Saku</h1>${message ? `<div class="warn">${esc(message)}</div>` : ''}
+  $.className = 'login';
+  $.innerHTML = `<div class="brand"><b>Saku</b><span>Your orders, payouts and spending in one place</span></div><div class="signbox"><h1>Saku</h1>${message ? `<div class="warn">${esc(message)}</div>` : ''}
   <form><input type="email" id="e" placeholder="Email" autocomplete="username" required>
-  <input type="password" id="p" placeholder="Password" autocomplete="current-password" required><button>Sign in</button></form>`;
+  <input type="password" id="p" placeholder="Password" autocomplete="current-password" required><button>Sign in</button></form></div>`;
   $.querySelector('form').onsubmit = async ev => {
     ev.preventDefault();
     try { await auth('password', { email: document.getElementById('e').value.trim(), password: document.getElementById('p').value }); load(); }
@@ -127,6 +159,7 @@ async function load() {
 }
 
 function render(d) {
+  $.className = '';
   const name = Object.fromEntries(d.merchants.map(m => [m.id, m]));
   const cost = {};
   d.costs.forEach(x => cost[x.order_no] = (cost[x.order_no] || 0) + Number(x.price));
@@ -168,23 +201,29 @@ function render(d) {
     <div class="amt">${money(+x.amount)}<div class="links">${x.receipt_path ? `<button class="light" data-see="${x.id}">Receipt</button>` : ''}<button class="light" data-del="${x.id}">Delete</button></div></div></div>`).join('');
 
   const card = (title, rows, empty) => `<h2>${title}</h2><div class="card">${rows || `<div class="row"><small>${empty}</small></div>`}</div>`;
-  $.innerHTML = `<div class="top"><h1>Saku</h1><button class="light" id="refresh">Refresh</button></div>
-    ${warnings.map(w => `<div class="warn">${esc(w)}</div>`).join('')}
-    <div class="hero"><span class="gold">To pay merchants now</span><div class="big">${money(sum(d.open, o => o.payout))}</div>
-      <div class="stats">
-        <div><small>Commission today</small><b>${money(sum(d.orders, o => o.earned))}</b></div>
-        <div><small>Delivery gain/loss</small><b>${money(delivery)}</b></div>
-        <div><small>Spent today</small><b>${money(lala + other)}</b></div>
-      </div></div>
-    <button id="add">+ Add expense</button>
-    ${card('Who to pay', toPay, 'Nothing to pay.')}
-    ${card("Today's orders", orderRows, 'No new orders yet today.')}
-    ${card('Spent today (deliveries and purchases)', spent, 'Nothing yet today.')}
-    ${unknown ? card('Other payments today', unknown) : ''}
-    ${paid ? card('Paid today', paid) : ''}
-    ${mine ? card('Added by you (last 10)', mine) : ''}
-    <button class="light" id="out">Sign out</button>
-    <small style="text-align:center;color:#5C675F">Version ${VERSION}</small>`;
+  $.innerHTML = `${warnings.map(w => `<div class="warn">${esc(w)}</div>`).join('')}
+    <div class="side">
+      <div class="top"><h1>Saku</h1><button class="light" id="refresh">Refresh</button></div>
+      <div class="hero"><span class="gold">To pay merchants now</span><div class="big">${money(sum(d.open, o => o.payout))}</div>
+        <div class="stats">
+          <div><small>Commission today</small><b>${money(sum(d.orders, o => o.earned))}</b></div>
+          <div><small>Delivery gain/loss</small><b>${money(delivery)}</b></div>
+          <div><small>Spent today</small><b>${money(lala + other)}</b></div>
+        </div></div>
+      <button id="add">+ Add expense</button>
+      <div class="foot"><button class="light" id="out">Sign out</button>
+      <small style="text-align:center;color:#5C675F">Version ${VERSION}</small></div>
+    </div>
+    <div class="col">
+      ${card('Who to pay', toPay, 'Nothing to pay.')}
+      ${card("Today's orders", orderRows, 'No new orders yet today.')}
+    </div>
+    <div class="col">
+      ${card('Spent today (deliveries and purchases)', spent, 'Nothing yet today.')}
+      ${unknown ? card('Other payments today', unknown) : ''}
+      ${paid ? card('Paid today', paid) : ''}
+      ${mine ? card('Added by you (last 10)', mine) : ''}
+    </div>`;
   document.getElementById('refresh').onclick = load;
   document.getElementById('out').onclick = () => signIn();
   document.getElementById('add').onclick = addExpense;
@@ -215,7 +254,7 @@ function addExpense() {
     <label>Who is it for<select id="x-bucket">${Object.entries(BUCKETS).map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select></label>
     <label>Type (optional)<select id="x-kind"><option value="">Not set</option>${KINDS.map(k => `<option>${k}</option>`).join('')}</select></label>
     <label>Date<input id="x-date" type="date" value="${today}" max="${today}" required></label>
-    <div class="two"><button type="button" class="light" id="x-cam">Take photo</button><button type="button" class="light" id="x-pick">From gallery</button></div>
+    <div class="two"><button type="button" class="light phone-only" id="x-cam">Take photo</button><button type="button" class="light" id="x-pick">Choose photo</button></div>
     <input id="x-camfile" type="file" accept="image/*" capture="environment" hidden><input id="x-pickfile" type="file" accept="image/*" hidden>
     <small id="x-note">No receipt photo yet.</small>
     <div class="warn" id="x-err" hidden></div>
@@ -295,7 +334,8 @@ const bar = document.getElementById('install');
 let offer = null;
 window.addEventListener('beforeinstallprompt', ev => {
   ev.preventDefault(); offer = ev;
-  bar.innerHTML = '<div class="warn"><b>Put Saku on your phone</b><button>Install Saku</button></div>';
+  const device = /Android|iPhone|iPad/.test(navigator.userAgent) ? 'phone' : 'computer';
+  bar.innerHTML = `<div class="warn"><b>Put Saku on your ${device}</b><button>Install Saku</button></div>`;
   bar.hidden = false;
   bar.querySelector('button').onclick = async () => { bar.hidden = true; await offer.prompt(); };
 });
