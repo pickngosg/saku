@@ -116,7 +116,7 @@ details{padding:8px 0;font-size:14px;color:var(--soft)}details table{width:100%;
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-28.9';
+const VERSION = '2026-12-29.1';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -299,11 +299,13 @@ function payRows(f, list) {
     ...x.orders.map(o => `Order ${o.order_no}, for ${shortDate(o.delivery_date)}: ${money(+o.payout)}`)],
     money(sum(x.orders, o => o.payout)), `<br><button class="light" data-paid="${x.orders.map(o => o.order_no).join(',')}" data-who="${esc(who)}">Mark paid</button>`)).join('');
 }
+// What to call the order's day: customers collect self pick-up orders, the rest are delivered.
+const dayWord = o => /pick/i.test(o.order_type || '') ? 'Self pick-up' : 'Delivery';
 const orderLine = (f, o) => line('orders', `${o.order_no} · ${esc(f.shopOf[o.merchant_id].name)}`, [
-  `Placed ${shortDate(sgDay(o.placed_at))}${o.delivery_date > sgDay(o.placed_at) ? ` · <b>pre-order for ${shortDate(o.delivery_date)}</b>` : ''}`,
+  `Placed ${shortDate(sgDay(o.placed_at))} · <b>${dayWord(o)} ${shortDate(o.delivery_date)}</b>${o.delivery_date > sgDay(o.placed_at) ? ' (pre-order)' : ''}`,
   `Food ${money(+o.subtotal)} · you earn ${money(+o.earned)}`,
   `Delivery charged ${money(+o.delivery_fee)} · ${f.cost[o.order_no] === undefined ? 'cost not in yet' : 'cost ' + money(f.cost[o.order_no])}`],
-  'Pay ' + money(+o.payout), `<small>${o.paid_at ? 'Paid' : f.isOpen(o) ? 'Pay on next order' : f.isLater(o) ? 'Pay on the day' : 'Due now'}</small>`);
+  'Pay ' + money(+o.payout), `<small>${o.paid_at ? 'Paid' : f.isOpen(o) ? 'Pay on next order' : f.isLater(o) ? 'Pay on the day' : 'Due now'}</small><div class="links"><button class="light" data-date="${o.order_no}">Change date</button></div>`);
 
 // ---------- The screens ----------
 const SCREENS = {
@@ -462,6 +464,31 @@ function addBill() {
     try {
       await api('bills', { method: 'POST', body: JSON.stringify({ name: el('name').value.trim(), amount: el('amount').value ? +el('amount').value : null,
         due_date: el('date').value, due_day: +el('date').value.slice(8), repeats: el('rep').value }) });
+      sheet.close(); load();
+    } catch (err) { el('err').textContent = 'Not saved: ' + err.message; el('err').hidden = false; }
+  };
+  sheet.showModal();
+}
+
+// ---------- Change an order's date ----------
+// Used when a customer chose the wrong day. Only Saku's copy changes: Hyperzod keeps the old date.
+// The email capture never overwrites an order it already has, so your change stays.
+function changeDate(orderNo) {
+  const o = db.orders.find(x => x.order_no === orderNo);
+  if (!o) return;
+  const what = dayWord(o).toLowerCase();
+  sheet.innerHTML = `<form><h1>Order ${o.order_no}</h1>
+    <p>Current ${what} date: <b>${shortDate(o.delivery_date)}</b></p>
+    <label>New ${what} date<input id="d-date" type="date" value="${o.delivery_date}" min="${sgDay(o.placed_at)}" required></label>
+    <p><small>This changes Saku only. It does not change Hyperzod or message anyone.</small></p>
+    <div class="warn" id="d-err" hidden></div>
+    <div class="two"><button type="button" class="light" id="d-cancel">Cancel</button><button>Save date</button></div></form>`;
+  const el = id => document.getElementById('d-' + id);
+  el('cancel').onclick = () => sheet.close();
+  sheet.querySelector('form').onsubmit = async ev => {
+    ev.preventDefault();
+    try {
+      await api(`orders?order_no=eq.${o.order_no}`, { method: 'PATCH', body: JSON.stringify({ delivery_date: el('date').value }) });
       sheet.close(); load();
     } catch (err) { el('err').textContent = 'Not saved: ' + err.message; el('err').hidden = false; }
   };
@@ -866,6 +893,7 @@ $.addEventListener('click', async ev => {
       if (x.receipt_path) await photo('DELETE', x.receipt_path).catch(() => {});
       return load();
     }
+    if (b.dataset.date) return changeDate(+b.dataset.date);
     if (b.dataset.copy) { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; return; }
     let path, body;
     if (b.dataset.paid) {
