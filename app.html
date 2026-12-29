@@ -108,6 +108,9 @@ textarea{font:inherit;border-radius:14px;border:1px solid #C9BFA8;padding:10px 1
 .row select[data-line],.row select[data-party]{height:40px;margin-top:6px;max-width:340px}
 .head .acts select{height:44px}
 @media (max-width:700px){.row .links{flex-direction:column;align-items:flex-end}}
+.bizrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.card.biz{padding:16px 22px}.card.biz .big{display:block;font-size:36px;color:var(--green);line-height:1.2;overflow-wrap:anywhere}.card.biz small{color:var(--soft);display:block}
+.head2 small{color:var(--soft)}.scroll{overflow-x:auto}table.rev{width:100%;border-collapse:collapse}table.rev th,table.rev td{text-align:right;padding:10px 6px;border-bottom:1px solid var(--line)}table.rev th:first-child,table.rev td:first-child{text-align:left}
+@media (max-width:900px){.bizrow{grid-template-columns:minmax(0,1fr)}table.rev{font-size:13px}}
 </style>
 </head>
 <body>
@@ -120,7 +123,7 @@ textarea{font:inherit;border-radius:14px;border:1px solid #C9BFA8;padding:10px 1
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-29.4';
+const VERSION = '2026-12-29.6';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -314,12 +317,40 @@ const orderLine = (f, o) => line('orders', `${o.order_no} · ${esc(f.shopOf[o.me
   'Pay ' + money(+o.payout), `<small>${o.paid_at ? 'Paid' : f.isOpen(o) ? 'Pay on next order' : f.isLater(o) ? 'Pay on the day' : 'Due now'}</small><div class="links"><button class="light" data-date="${o.order_no}">Change date</button></div>`);
 
 // ---------- The screens ----------
+// ---------- Money for each business, on the dashboard ----------
+// Revenue = money customers actually paid into the bank. Costs = money the business paid out.
+// Orders and bookings are shown beside it because they are up to date today, while the bank is only as new as your last statement.
+function businessBoard(since) {
+  if (!db.v10) return '';
+  if (!db.bank_lines.length) return '<div class="warn">To see revenue for each business, add your bank statement in <a href="#bank">Bank</a>.</div>';
+  const lines = db.bank_lines.filter(l => sgDay(l.at) >= since), by = books(lines, db.expenses.filter(x => x.paid_by === 'cash' && ['supershuttle', 'pantrychef'].includes(x.bucket) && sgDay(x.at) >= since));
+  const upTo = sgDay(db.bank_lines.map(l => l.at).sort().pop()), costs = t => t.sale - t.profit;
+  const orders = db.orders.filter(o => sgDay(o.placed_at) >= since);
+  const trips = b => db.bookings.filter(x => !x.cancelled && x.business === b && sgDay(x.job_at) >= since && sgDay(x.job_at) <= sgDay(Date.now()));
+  const coming = b => db.bookings.filter(x => !x.cancelled && x.business === b && sgDay(x.job_at) > sgDay(Date.now()));
+  const row = (k, v) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
+  const panel = (b, extra) => `<div class="card biz"><h2>${BIZ[b]}</h2><small>Revenue</small><b class="big">${money(by[b].sale)}</b>
+    ${row('Costs paid', money(costs(by[b])))}${row(by[b].profit < 0 ? 'Short by' : 'Left over', `<span class="${by[b].profit < 0 ? 'neg' : ''}">${money(Math.abs(by[b].profit))}</span>`)}${extra}</div>`;
+  const names = ['pickngo', 'supershuttle', 'pantrychef'], total = names.reduce((a, b) => a + by[b].sale, 0);
+  const shared = costs(by.company);
+  const last = [...new Set(db.bank_lines.map(l => sgDay(l.at).slice(0, 7)))].sort().reverse().slice(0, 6);
+  const table = `<div class="card scroll"><h2>Revenue by month</h2><table class="rev"><tr><th>Month</th>${names.map(b => `<th>${BIZ[b]}</th>`).join('')}<th>Total</th></tr>${last.map(m => {
+    const t = books(db.bank_lines.filter(l => sgDay(l.at).startsWith(m)));
+    return `<tr><td>${monthName(m)}</td>${names.map(b => `<td>${money(t[b].sale)}</td>`).join('')}<td><b>${money(names.reduce((a, b) => a + t[b].sale, 0))}</b></td></tr>`; }).join('')}</table></div>`;
+  const waiting = lines.filter(l => !l.kind).length;
+  return `<div class="head2"><h2>Your businesses · revenue ${money(total)}</h2><small>From your bank statement, up to ${shortDate(upTo)}${upTo < sgDay(Date.now() - 86400000) ? ' · <a href="#bank">add a newer one</a>' : ''}${waiting ? ` · <a href="#bank">${waiting} line(s) need your answer</a>` : ''}</small></div>
+    <div class="bizrow">${panel('pickngo', `<small>${orders.length} order(s) in Saku: customers ordered ${money(sum(orders, o => o.grand_total))}, your commission ${money(sum(orders, o => o.earned))}</small>`)}
+    ${panel('supershuttle', `<small>${trips('supershuttle').length} booked trip(s) worth ${money(sum(trips('supershuttle'), x => x.price))} · ${coming('supershuttle').length} coming, worth ${money(sum(coming('supershuttle'), x => x.price))}</small>`)}
+    ${panel('pantrychef', by.pantrychef.sale ? '' : '<small>No money received in this period.</small>')}</div>
+    ${shared ? `<small>Shared company costs, not counted against any one business: ${money(shared)}</small>` : ''}${table}`;
+}
+
 const SCREENS = {
   home(f) {
     const t = totals(f, from(view.period));
     const two = since => db.orders.filter(o => sgDay(o.placed_at) >= since).map(o => ({ day: sgDay(o.placed_at), amount: +o.earned }));
     return title('Dashboard', addButton()) +
-      tabs('period', [['today', 'Today'], ['week', '7 days'], ['month', 'This month'], ['all', 'All']]) +
+      tabs('period', [['today', 'Today'], ['week', '7 days'], ['month', 'This month'], ['all', 'All']]) + businessBoard(from(view.period)) +
       `<div class="tiles">${tile('pay', 'To pay merchants now', money(sum(f.due, o => o.payout)),
         [f.later.length && money(sum(f.later, o => o.payout)) + ' in pre-orders', f.waiting.length && money(sum(f.waiting, o => o.payout)) + ' open with Rojak'].filter(Boolean).join(' · '), 'hero', 'pay')}
       ${tile('earn', 'Commission earned', money(t.earned), `${t.orders.length} order(s), food sales ${money(t.sales)}`, '', 'orders')}
@@ -1122,7 +1153,10 @@ SCREENS.bank = () => {
 
 // ---------- Bookings ----------
 const profitOf = b => b.price - b.fees - b.driver_pay;
-const jobLine = b => line('biz', esc(b.customer), [esc(`${shortDate(sgDay(b.job_at))} ${sgTime(b.job_at)} · ${CHANNELS[b.channel]} · ${BIZ[b.business]}`), esc(b.details || ''),
+// Midnight is what Saku stores when nobody gave a time, so say that instead of showing "12:00 am".
+const jobTime = b => sgTime(b.job_at).replace(/\s/g, ' ') === '12:00 am' && (b.channel !== 'viator' || /time not given/i.test(b.details || '')) ? 'time not given' : sgTime(b.job_at);
+const tidy = t => String(t || '').replace(/ · Flight departs Not applicable/g, '').replace(/ · Pick-up time not given/g, '').replace(/, ·/g, ' ·');
+const jobLine = b => line('biz', esc(b.customer), [esc(`${shortDate(sgDay(b.job_at))} · ${jobTime(b)} · ${CHANNELS[b.channel]} · ${BIZ[b.business]}`), esc(tidy(b.details)),
   esc(`Profit ${money(profitOf(b))}${b.driver_pay > 0 ? ' · driver ' + (b.driver || '') + ' ' + money(+b.driver_pay) + (b.driver_paid ? ' paid' : ' not paid') : ''}`)], money(+b.price),
   `<div class="links">${b.paid_at ? '<small>Paid</small>' : `<button class="light" data-job="paid:${b.id}">Paid</button>`}${b.driver_pay > 0 && !b.driver_paid ? `<button class="light" data-job="driver:${b.id}">Driver paid</button>` : ''}<button class="light" data-job="edit:${b.id}">Edit</button><button class="light" data-job="cancel:${b.id}">Cancel</button></div>`);
 SCREENS.trips = () => {
