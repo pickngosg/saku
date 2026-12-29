@@ -104,6 +104,10 @@ details{padding:8px 0;font-size:14px;color:var(--soft)}details table{width:100%;
   .login .brand{display:flex}.login .signbox{justify-content:center;width:100%;margin:auto}
 }
 @media (min-width:1200px){ .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} .grid>.full{grid-column:1/-1} }
+textarea{font:inherit;border-radius:14px;border:1px solid #C9BFA8;padding:10px 14px;background:var(--card);color:var(--ink)}
+.row select[data-line],.row select[data-party]{height:40px;margin-top:6px;max-width:340px}
+.head .acts select{height:44px}
+@media (max-width:700px){.row .links{flex-direction:column;align-items:flex-end}}
 </style>
 </head>
 <body>
@@ -116,7 +120,7 @@ details{padding:8px 0;font-size:14px;color:var(--soft)}details table{width:100%;
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-29.1';
+const VERSION = '2026-12-29.4';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -151,7 +155,7 @@ async function photo(method, path, body) {
 }
 async function api(path, options = {}) {
   await freshPass();
-  const r = await fetch(URL_ + '/rest/v1/' + path, { ...options, headers: { apikey: KEY, Authorization: 'Bearer ' + session.access, 'Content-Type': 'application/json', Prefer: options.headers === 'ignore' ? 'resolution=ignore-duplicates,return=minimal' : 'return=representation' } });
+  const r = await fetch(URL_ + '/rest/v1/' + path, { ...options, headers: { apikey: KEY, Authorization: 'Bearer ' + session.access, 'Content-Type': 'application/json', Prefer: options.headers === 'ignore' ? 'resolution=ignore-duplicates,return=minimal' : options.headers === 'merge' ? 'resolution=merge-duplicates,return=minimal' : 'return=representation' } });
   if (!r.ok) throw new Error('Saku database said no (' + r.status + ')');
   const text = await r.text(); return text ? JSON.parse(text) : null;
 }
@@ -171,6 +175,7 @@ function signIn(message) {
 
 // ---------- Everything the screens show ----------
 let db = null, unpaid = [], added = [];
+const NEW_TABLES = ['bank_lines', 'bank_rules', 'bookings'];
 const view = { period: 'month', orders: 'all', month: null, bucket: '', by: '', find: '' };
 const PAID_BY = { cash: 'Cash', paynow: 'PayNow', card: 'Card', other: 'Other' };
 // What a bank payee can be. "spend" ones count as money you spent.
@@ -187,10 +192,10 @@ const ICON = {
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 const ALL_PAGES = [['home', 'Dashboard', 'Home', 'home'], ['pay', 'Pay merchants', 'Pay', 'pay'], ['orders', 'Orders', 'Orders', 'orders'], ['spend', 'Spending', 'Spending', 'spend'],
-  ['deliveries', 'Deliveries', '', 'bike'], ['biz', 'Businesses', '', 'biz'], ['who', 'Who is this?', '', 'who'], ['backup', 'Backup', '', 'backup'],
+  ['bank', 'Bank', '', 'file'], ['trips', 'Bookings', '', 'biz'], ['reports', 'Reports', '', 'earn'], ['deliveries', 'Deliveries', '', 'bike'], ['biz', 'Businesses', '', 'biz'], ['who', 'Who is this?', '', 'who'], ['backup', 'Backup', '', 'backup'],
   ['household', 'Household', '', 'home'], ['bills', 'Bills', '', 'bill'], ['statements', 'Statements', '', 'file'], ['family', 'Family', '', 'who']];
 // Family members get a smaller menu: their own spending and the household list.
-const pages = () => isOwner() ? ['home', 'pay', 'orders', 'spend', 'household', 'bills', 'deliveries', 'biz', 'who', 'statements', 'family', 'backup'].map(id => ALL_PAGES.find(p => p[0] === id))
+const pages = () => isOwner() ? ['home', 'pay', 'orders', 'spend', 'bank', 'trips', 'reports', 'household', 'bills', 'deliveries', 'biz', 'who', 'statements', 'family', 'backup'].map(id => ALL_PAGES.find(p => p[0] === id))
   : [['spend', 'My spending', 'Mine', 'spend'], ['household', 'Household', 'Home', 'home']];
 const page = () => { const p = location.hash.slice(1); return p === 'more' || pages().some(x => x[0] === p) ? p : pages()[0][0]; };
 
@@ -202,9 +207,10 @@ async function load() {
     if (!v8) role = (await api('rpc/is_owner', { method: 'POST', body: '{}' })) ? 'owner' : 'none';
     if (role === 'none') return signIn('This login has not been added to Saku yet.');
     const owner = role === 'owner';
-    const names = owner ? Object.keys(TABLES).filter(t => v8 || !['bills', 'family_members', 'push_subs'].includes(t)) : ['expenses'];
+    const v10 = owner && await api('bookings?select=id&limit=1').then(() => true, () => false);   // false until update_10.sql is run
+    const names = owner ? Object.keys(TABLES).filter(t => (v8 || !['bills', 'family_members', 'push_subs'].includes(t)) && (v10 || !NEW_TABLES.includes(t))) : ['expenses'];
     const lists = await Promise.all(names.map(everything));
-    const d = { merchants: [], orders: [], payments: [], payees: [], deliveries: [], expenses: [], capture_status: [], bills: [], family_members: [], push_subs: [], household: [], role, v8 };
+    const d = { merchants: [], orders: [], payments: [], payees: [], deliveries: [], expenses: [], capture_status: [], bills: [], family_members: [], push_subs: [], household: [], bank_lines: [], bank_rules: [], bookings: [], role, v8, v10 };
     names.forEach((n, i) => d[n] = lists[i]);
     if (v8) d.household = await api('rpc/household_items', { method: 'POST', body: '{}' });
     d.relatives = owner ? await api('relatives?select=name&order=name').catch(() => null) : null;
@@ -696,9 +702,9 @@ function draw() {
   if (!db) return;
   const f = figures(), p = page();
   $.className = '';
-  const warnings = (isOwner() ? ['business', 'personal'] : []).map(box => {
+  const warnings = (isOwner() ? ['business', 'personal', ...(db.capture_status.some(x => x.mailbox === 'supershuttle') ? ['supershuttle'] : [])] : []).map(box => {
     const s = db.capture_status.find(x => x.mailbox === box);
-    const label = box === 'business' ? 'orderpickngo' : 'monsterbaby84';
+    const label = { business: 'orderpickngo', personal: 'monsterbaby84', supershuttle: 'sgsupershuttle' }[box];
     if (!s || Date.now() - new Date(s.last_run) > 20 * 60000) return `Capture has stopped for ${label}.`;
     return s.unreadable > 0 ? `${s.unreadable} email(s) in ${label} could not be read.` : '';
   }).filter(Boolean);
@@ -743,7 +749,7 @@ document.addEventListener('pointerdown', showTip);
 
 // ---------- Backup: a copy of your records, saved to this computer or phone ----------
 // Each list is named with the column used to read it in a steady order.
-const TABLES = { merchants: 'id', orders: 'order_no', payments: 'ref', payees: 'payee', deliveries: 'lalamove_id', expenses: 'id', capture_status: 'mailbox', bills: 'id', family_members: 'user_id', push_subs: 'endpoint' };
+const TABLES = { merchants: 'id', orders: 'order_no', payments: 'ref', payees: 'payee', deliveries: 'lalamove_id', expenses: 'id', capture_status: 'mailbox', bills: 'id', family_members: 'user_id', push_subs: 'endpoint', bank_lines: 'id', bank_rules: 'party', bookings: 'id' };
 // The database hands out at most 1000 rows at a time, so keep asking until nothing is left.
 async function everything(table) {
   const all = [];
@@ -784,7 +790,7 @@ async function backup(kind, button) {
   button.disabled = true; button.textContent = 'Preparing…';
   try {
     const d = {};
-    for (const t of Object.keys(TABLES)) if (t !== 'push_subs' && (db.v8 || !['bills', 'family_members'].includes(t))) d[t] = await everything(t);
+    for (const t of Object.keys(TABLES)) if (t !== 'push_subs' && (db.v8 || !['bills', 'family_members'].includes(t)) && (db.v10 || !NEW_TABLES.includes(t))) d[t] = await everything(t);
     const day = sgDay(Date.now());
     if (kind === 'excel') download(`saku-records-${day}.csv`, excelCopy(d), 'text/csv;charset=utf-8');
     else {
@@ -907,6 +913,385 @@ $.addEventListener('click', async ev => {
     await api(path, { method: 'PATCH', body: JSON.stringify(body) });
     load();
   } catch (err) { alert('That did not save: ' + err.message); load(); }
+});
+
+// ========== Phase 3: bank statements, business books and bookings ==========
+// WHY: your bank statement is the one record of money that really moved, so the books are built from it.
+// Emails and bookings only explain the lines; they are never added on top, so nothing counts twice.
+const KINDS_BANK = { sale: 'Money from a customer', merchant: 'Paid a food shop', delivery: 'Delivery (Lalamove etc.)', driver: 'Paid a driver', cost: 'Business cost', fee: 'Bank charge or rebate', refund: 'Refund', personal: 'Personal (not business)', transfer: 'My own money moving' };
+const BIZ = { pickngo: 'Pick & Go SG', supershuttle: 'Super Shuttle', pantrychef: 'PantryChef', company: 'MAG-AMG shared' };
+const CHANNELS = { whatsapp: 'WhatsApp', carousell: 'Carousell', viator: 'Viator', website: 'Website', other: 'Other' };
+const OWN_NAMES = /SAMIRAH BINTE HAMZA/i;                       // transfers from your own name are not income
+
+// Reads a CSV, including descriptions that run over several lines inside quotes.
+function csvRows(text) {
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(cur); cur = ''; }
+    else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+    else if (c !== '\r') cur += c;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows;
+}
+const cents = v => Math.round(Number(String(v || 0).replace(/[,\s]/g, '')) * 100);
+function bankStamp(date, time) {                                 // "29/12/2026", "07:00:15 PM" or "19:41:59"
+  const [d, m, y] = date.trim().split('/');
+  const t = time.trim().match(/^(\d\d?):(\d\d):(\d\d)\s*([AP]M)?$/i);
+  if (!y || !t) throw new Error('A date or time could not be read: ' + date + ' ' + time);
+  const h = t[4] ? (+t[1] % 12) + (/pm/i.test(t[4]) ? 12 : 0) : +t[1];
+  return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}T${String(h).padStart(2, '0')}:${t[2]}:${t[3]}+08:00`;
+}
+// UOB gives two different layouts. Both end up as the same kind of line.
+function readUob(text) {
+  const rows = csvRows(text.replace(/^\ufeff/, '')), lines = [];
+  let last4 = null;
+  const add = (date, time, desc, inn, out, bal) => lines.push({ at: bankStamp(date, time), description: desc.replace(/\s*\n\s*/g, ' | ').replace(/\s+/g, ' ').replace(/[\s|]+$/, '').trim().slice(0, 300), in: cents(inn), out: cents(out), bal: cents(bal) });
+  const head = rows.findIndex(r => r[0] === 'Value Date' && r[3] === 'Description');
+  if (head >= 0) {
+    rows.slice(head + 1).forEach(r => { if (/^\d\d\/\d\d\/\d{4}$/.test(r[0]) && r.length >= 7) add(r[1], r[2], r[3], r[4], r[5], r[6]); });
+  } else {
+    const h = rows.find(r => r.map(x => x.trim()).includes('Ledger Balance'));
+    if (!h) throw new Error('This is not a UOB account statement CSV that Saku knows');
+    const col = n => h.findIndex(x => x.trim() === n);
+    rows.forEach(r => {
+      if (r[0].trim() !== 'D2' || !/^\d\d\/\d\d\/\d{4}$/.test((r[col('Date')] || '').trim())) return;
+      last4 = r[col('Account Number')].trim().slice(-4);
+      const desc = r.slice(col('Description'), col('Deposit')).map(x => x.trim()).filter(Boolean).join('\n');
+      add(r[col('Date')], r[col('Time')], desc, r[col('Deposit')], r[col('Withdrawal')], r[col('Ledger Balance')]);
+    });
+  }
+  if (!lines.length) throw new Error('No transactions found in this file');
+  // the check: opening balance + money in - money out must equal the closing balance
+  const opening = lines[0].bal - lines[0].in + lines[0].out;
+  const closing = opening + lines.reduce((a, l) => a + l.in - l.out, 0);
+  return { last4, lines, opening: opening / 100, closing: closing / 100, adds: closing === lines[lines.length - 1].bal };
+}
+// Decides what a line is. Anything it is not sure of is left empty for you to answer.
+function sortLine(l) {
+  const d = l.description, up = d.toUpperCase(), isIn = l.in > 0;
+  const out = (kind, business, party, order) => ({ party: party.slice(0, 60), kind, business: kind === 'personal' || kind === 'transfer' ? 'personal' : business, order_no: order || null });
+  const parts = d.split(' | ').map(x => x.trim()).filter(Boolean);
+  if (/SERVICE CHARGE|OD INT|SVC CHG|ANNUAL SERVICE FEE|MEMBERSHIP FEE|TRANSACTION REBATE|LOCAL CASH REBATE/.test(up)) return out('fee', 'company', 'Bank charges and rebates');
+  if (/STRIPE PAYMENTS/.test(up)) return /SUPERSHU/.test(up) ? out('sale', 'supershuttle', 'Stripe: Super Shuttle website') : out('sale', 'pickngo', 'Stripe: Pick & Go orders');
+  if (/VPP FAST FUND/.test(up)) return out('sale', 'supershuttle', 'PayPal money (Viator)');
+  if (/INWARD TRF/.test(up)) return out(null, 'supershuttle', 'Overseas: ' + parts[parts.length - 1].replace(/^1\//, ''));
+  if (/CASH DEPOSIT/.test(up)) return out(null, 'company', 'Cash deposit');
+  if (/CASH WITHDRAWAL|CASH-?BACK/.test(up)) return out(null, 'company', /WITHDRAWAL/.test(up) ? 'Cash taken out' : 'NETS cashback');
+  if (/PAYNOW/.test(up) && isIn) {
+    const name = (parts[0].toUpperCase() === 'PAYNOW-FAST' ? parts[1] : parts[0]).replace(/,.*$/, '').trim();
+    const note = parts[parts.length - 1];
+    if (OWN_NAMES.test(name)) return out('transfer', 'personal', 'My own account');
+    if (/FEROZ|AL-GHAZALI/i.test(name)) return out(null, 'company', name);
+    const food = note.match(/(?:ORDER\s*[-:#]?|#)\s*(\d{4})\b/i);
+    return food ? out('sale', 'pickngo', name, +food[1]) : out('sale', 'supershuttle', name);
+  }
+  const bexp = d.match(/(?:BEXP|REFU|CSDB|OTHR)\s+([^|]*)/i);
+  if (bexp && !isIn) {
+    const what = bexp[1].trim() || 'no note';
+    if (/^REFU|\| REFU/i.test(d) || /^refund/i.test(what)) return out('refund', /SUPER SHUTTLE/.test(up) ? 'supershuttle' : 'pickngo', 'Refunds');
+    if (/^\d{4}$/.test(what)) return out('merchant', 'pickngo', 'Shop payment by order number', +what);
+    if (/^\d{15,}$/.test(what)) return out('delivery', 'pickngo', 'Lalamove order payment');
+    if (/^m?e?r?c?h?a[nb]?t$|^merch|^merv|^metch|^erchant/i.test(what)) return out('merchant', 'pickngo', 'Shop payment');
+    if (/^rider/i.test(what)) return out('delivery', 'pickngo', 'Rider');
+    if (/^ss\b/i.test(what)) return out('driver', 'supershuttle', 'Super Shuttle payment (SS)');
+    if (/^(fuel|road tax)/i.test(what)) return out('cost', 'supershuttle', what);
+    if (/^(acra|google)/i.test(what)) return out('cost', 'company', what);
+    return out(null, 'company', 'Payment noted "' + what + '"');
+  }
+  if (/DEBIT CARD|NETS DEBIT/.test(up)) {
+    const shop = parts.filter(p => !/^(MISC|NETS DEBIT|NETS-)/i.test(p) && !/^\d\d [A-Z]{3} \d{4}/.test(p) && !/^\d{16}$/.test(p) && !/^0+$|^NMG\d|^USD [\d.]+$/i.test(p)).pop() || parts[parts.length - 1];
+    const who = shop.replace(/^[\d-]{6,}\s+|^\d+[A-Z]*\d{6,}\s+/, '').replace(/\d{6,}.*$/, '').replace(/\bSINGAPORE\b|\bSG\b|SAN FRANCISCOUS?|LUCKNOW\s+IN/gi, '').replace(/\s+/g, ' ').trim() || shop;
+    const W = who.toUpperCase();
+    if (/LALAMOVE/.test(W)) return out('delivery', 'pickngo', 'Lalamove');
+    if (/HYPERZOD/.test(W)) return out('cost', 'pickngo', 'Hyperzod');
+    if (/WORDPRESS|VODIEN|ACRA|GOOGLE/.test(W)) return out('cost', 'company', W.replace(/[*].*| ARN.*/, ''));
+    if (/SPC\b|SPC-|CALTEX|SHELL|ESSO/.test(W)) return out('cost', 'supershuttle', 'Petrol');
+    if (/SHENG S|NTUC|COLD STORA|FOOD ?PANDA|MCDONALD|HANBAOBAO|SUBWAY|KOUFU|KOPITIAM|LUCKIN|YHS VENDING|GUARDIAN|DECATHLON|YOUTRIP|FERRY|GOLDEN VILLAGE|MUTUAL HEA|M1 |LLAO|HAPPY ICE|OLD CHANG|PASTAGO/.test(W)) return out('personal', 'personal', W.replace(/\d+$/, ''));
+    return out(null, 'company', W.replace(/^GRAB\*.*/, 'Grab').replace(/^CABCHARGE.*/, 'Cabcharge taxi'));
+  }
+  return out(null, 'company', (parts[parts.length - 1] || 'Unknown').replace(/\d{6,}/g, '').trim() || 'Unknown');
+}
+// Turns read statements into rows for the database, using answers you gave before.
+function bankRows(statements, rules, known) {
+  const have = new Set(known), learnt = Object.fromEntries(rules.map(r => [r.party, r])), rows = [];
+  let skipped = 0;
+  for (const s of statements) for (const l of s.lines) {
+    const id = `${l.at.slice(0, 19)}|${l.in}|${l.out}|${l.bal}`;
+    if (have.has(id)) { skipped++; continue; }
+    have.add(id);
+    const c = sortLine(l), r = learnt[c.party];
+    if (r) { c.kind = r.kind; c.business = r.business; }
+    rows.push({ id, account_last4: s.last4, at: l.at, description: l.description.replace(/\b\d{10,16}\b/g, n => '…' + n.slice(-4)), money_in: l.in / 100, money_out: l.out / 100, balance: l.bal / 100, ...c });
+  }
+  return { rows, skipped };
+}
+// Profit for each business from a list of bank lines. Cost is money out less money back.
+function books(lines, cashCosts = []) {
+  const blank = () => ({ sale: 0, merchant: 0, delivery: 0, driver: 0, cost: 0, fee: 0, refund: 0, cash: 0, profit: 0 });
+  const by = Object.fromEntries(Object.keys(BIZ).map(b => [b, blank()]));
+  for (const l of lines) {
+    if (!l.kind || l.kind === 'personal' || l.kind === 'transfer' || !by[l.business]) continue;
+    by[l.business][l.kind] += l.kind === 'sale' ? +l.money_in - +l.money_out : +l.money_out - +l.money_in;
+  }
+  cashCosts.forEach(x => { if (by[x.bucket]) by[x.bucket].cash += +x.amount; });
+  Object.values(by).forEach(t => t.profit = t.sale - t.merchant - t.delivery - t.driver - t.cost - t.fee - t.refund - t.cash);
+  return by;
+}
+
+// ---------- Phase 3 screens ----------
+const CHOICES = [['sale|pickngo', 'Money from a Pick & Go customer'], ['sale|supershuttle', 'Money from a Super Shuttle customer'], ['sale|pantrychef', 'Money from a PantryChef customer'],
+  ['merchant|pickngo', 'Paid a food shop'], ['delivery|pickngo', 'Delivery (Lalamove etc.)'], ['driver|supershuttle', 'Super Shuttle driver'], ['driver|pickngo', 'Pick & Go driver'],
+  ['cost|pickngo', 'Pick & Go cost'], ['cost|supershuttle', 'Super Shuttle cost'], ['cost|pantrychef', 'PantryChef cost'], ['cost|company', 'Company cost (shared)'],
+  ['refund|pickngo', 'Refund to Pick & Go customer'], ['refund|supershuttle', 'Refund to Super Shuttle customer'], ['fee|company', 'Bank charge or rebate'],
+  ['personal|personal', 'Personal (not business)'], ['transfer|personal', 'My own money moving']];
+const choiceBox = (attrs, now) => `<select ${attrs}><option value="">Choose what this is</option>${CHOICES.map(([v, t]) => `<option value="${v}" ${v === now ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+const notReady10 = name => title(name) + '<div class="warn">Run update_10.sql in Supabase first, then tap Refresh.</div>';
+const signed = l => +l.money_in ? '+' + money(+l.money_in) : '-' + money(+l.money_out);
+const stat = (k, v) => `<div class="row"><span>${k}</span><b class="${String(v).startsWith('-') ? 'neg' : ''}">${v}</b></div>`;
+const monthName = m => new Date(m + '-15T12:00:00+08:00').toLocaleDateString('en-SG', { month: 'long', year: 'numeric' });
+function months() {
+  const all = new Set([sgDay(Date.now()).slice(0, 7), ...db.bank_lines.map(l => sgDay(l.at).slice(0, 7)), ...db.orders.map(o => sgDay(o.placed_at).slice(0, 7)), ...db.bookings.map(b => sgDay(b.job_at).slice(0, 7))]);
+  return [...all].sort().reverse();
+}
+const monthBox = () => `<select data-pick="month3" style="width:auto">${months().map(m => `<option value="${m}" ${m === month3() ? 'selected' : ''}>${monthName(m)}</option>`).join('')}</select>`;
+const month3 = () => view.month3 || sgDay(Date.now()).slice(0, 7);
+
+let bankFound = null;
+async function readBank(files) {
+  const statements = [], checks = [];
+  for (const file of files) {
+    let s;
+    try { s = readUob(await file.text()); } catch (e) { throw new Error(file.name + ': ' + e.message); }
+    statements.push(s); checks.push({ name: file.name, ...s });
+  }
+  return { ...bankRows(statements, db.bank_rules, db.bank_lines.map(l => l.id)), checks };
+}
+async function saveBank() {
+  for (let i = 0; i < bankFound.rows.length; i += 200)
+    await api('bank_lines?on_conflict=id', { method: 'POST', headers: 'ignore', body: JSON.stringify(bankFound.rows.slice(i, i + 200)) });
+}
+// PayPal keeps 1% when the money is withdrawn to your card, so S$84.00 from Viator arrives as S$83.16.
+const arrives = (b, l) => Math.abs(b.price - l.money_in) < 0.005 || (b.channel === 'viator' && /^PayPal/.test(l.party) && Math.abs(Math.round(b.price * 99) / 100 - l.money_in) < 0.005);
+// Ticks orders and bookings as paid when a bank line clearly settles them. Anything unclear is left for you.
+async function settle() {
+  const lines = await everything('bank_lines');
+  const usedOrders = new Set(db.orders.map(o => o.paid_ref).filter(Boolean)), usedBank = new Set(db.bookings.map(b => b.bank_id).filter(Boolean));
+  const open = db.orders.filter(o => !o.paid_at), jobs = db.bookings.filter(b => !b.paid_at && !b.cancelled);
+  let orders = 0, bookings = 0;
+  for (const l of lines) {
+    if (l.kind === 'merchant' && l.order_no && !usedOrders.has('bank:' + l.id)) {
+      const o = open.find(o => o.order_no === l.order_no && !o.done && Math.abs(o.payout - l.money_out) < 0.005);
+      if (!o) continue;
+      await api(`orders?order_no=eq.${o.order_no}&paid_at=is.null`, { method: 'PATCH', body: JSON.stringify({ paid_at: l.at, paid_ref: 'bank:' + l.id }) });
+      o.done = true; orders++;
+    } else if (l.kind === 'sale' && l.business !== 'pickngo' && !usedBank.has(l.id)) {
+      const same = jobs.filter(b => !b.done && b.business === l.business && arrives(b, l) && Math.abs(new Date(b.job_at) - new Date(l.at)) < 45 * 86400000);
+      if (same.length !== 1) continue;                                     // two possible trips: you choose with the Paid button
+      await api(`bookings?id=eq.${same[0].id}&paid_at=is.null`, { method: 'PATCH', body: JSON.stringify({ paid_at: l.at, paid_how: 'Bank', bank_id: l.id, ...(Math.abs(same[0].price - l.money_in) < 0.005 ? {} : { fees: Math.round((same[0].price - l.money_in) * 100) / 100 }) }) });
+      same[0].done = true; bookings++;
+    }
+  }
+  return { orders, bookings };
+}
+
+const bankLine = l => line(+l.money_in ? 'earn' : 'spend', esc(l.party + (l.order_no ? ' · order ' + l.order_no : '')),
+  [esc(shortDate(sgDay(l.at)) + ' · ' + (l.kind ? KINDS_BANK[l.kind] + ' · ' + (BIZ[l.business] || 'Personal') : 'Needs your answer')), esc(l.description.slice(0, 120)),
+    choiceBox(`data-line="${esc(l.id)}"`, l.kind ? l.kind + '|' + l.business : '')], signed(l));
+SCREENS.bankList = () => {
+  const find = (view.find3 || '').toLowerCase();
+  const rows = db.bank_lines.filter(l => sgDay(l.at).startsWith(month3()) && (!find || (l.party + ' ' + l.description + ' ' + l.money_in + ' ' + l.money_out).toLowerCase().includes(find))).sort((a, b) => b.at.localeCompare(a.at));
+  return card(`${rows.length} line(s)`, rows.slice(0, 150).map(bankLine).join(''), 'No bank lines for this month.', 'full');
+};
+SCREENS.bank = () => {
+  if (!db.v10) return notReady10('Bank');
+  const ask = db.bank_lines.filter(l => !l.kind);
+  const groups = Object.entries(ask.reduce((a, l) => ((a[l.party] = a[l.party] || []).push(l), a), {})).sort((a, b) => b[1].length - a[1].length);
+  const found = bankFound ? card('Check, then save', bankFound.checks.map(c => stat(esc(c.name), `${c.lines.length} lines · ${c.adds ? 'balances add up' : '<span class="neg">balances do NOT add up</span>'}`) +
+    `<div class="row"><small>Started at ${money(c.opening)}, ended at ${money(c.closing)}</small></div>`).join('') +
+    stat('New lines to save', bankFound.rows.length) + stat('Already in Saku, skipped', bankFound.skipped) + stat('Will need your answer', bankFound.rows.filter(r => !r.kind).length) +
+    `<div class="row"><button class="light" data-bank="cancel">Cancel</button><button data-bank="save">Save to Saku</button></div>`) : '';
+  return title('Bank') + card('Add your UOB statement', `<div class="row"><div class="lead"><b>Choose the CSV files</b><small>Read on this computer. Your debit card spends are already inside the bank statement.</small></div><input type="file" id="csvs" accept=".csv,text/csv" multiple hidden><button data-bank="pick">Choose CSV</button></div><div class="row"><small id="bank-note">${esc(view.bankNote || 'Uploading the same file twice adds nothing.')}</small></div>`, '') + found +
+    (groups.length ? card(`Needs your answer · ${ask.length} line(s)`, groups.slice(0, 40).map(([party, l]) => line('who', esc(party),
+      [`${l.length} line(s), last on ${shortDate(sgDay(l.map(x => x.at).sort().pop()))}`, choiceBox(`data-party="${esc(party)}"`, '')], money(Math.abs(sum(l, x => x.money_in - x.money_out))), '<small>' + (sum(l, x => x.money_in - x.money_out) < 0 ? 'paid out' : 'received') + '</small>')).join(''), '') : '') +
+    `<div class="acts">${monthBox()}<input data-view3="find3" placeholder="Search name or amount" value="${esc(view.find3 || '')}"></div><div id="list3">${SCREENS.bankList()}</div>`;
+};
+
+// ---------- Bookings ----------
+const profitOf = b => b.price - b.fees - b.driver_pay;
+const jobLine = b => line('biz', esc(b.customer), [esc(`${shortDate(sgDay(b.job_at))} ${sgTime(b.job_at)} · ${CHANNELS[b.channel]} · ${BIZ[b.business]}`), esc(b.details || ''),
+  esc(`Profit ${money(profitOf(b))}${b.driver_pay > 0 ? ' · driver ' + (b.driver || '') + ' ' + money(+b.driver_pay) + (b.driver_paid ? ' paid' : ' not paid') : ''}`)], money(+b.price),
+  `<div class="links">${b.paid_at ? '<small>Paid</small>' : `<button class="light" data-job="paid:${b.id}">Paid</button>`}${b.driver_pay > 0 && !b.driver_paid ? `<button class="light" data-job="driver:${b.id}">Driver paid</button>` : ''}<button class="light" data-job="edit:${b.id}">Edit</button><button class="light" data-job="cancel:${b.id}">Cancel</button></div>`);
+SCREENS.trips = () => {
+  if (!db.v10) return notReady10('Bookings');
+  const live = db.bookings.filter(b => !b.cancelled).sort((a, b) => a.job_at.localeCompare(b.job_at)), today = sgDay(Date.now());
+  const next = live.filter(b => sgDay(b.job_at) >= today), owing = live.filter(b => !b.paid_at), done = live.filter(b => b.paid_at && sgDay(b.job_at) < today).reverse();
+  return title('Bookings', '<button data-job="new:0">+ Add booking</button>') + `<div class="tiles">${tile('pay', 'Customers still owe', money(sum(owing, b => b.price)), owing.length + ' booking(s)', 'hero')}${tile('earn', 'Coming trips', String(next.length))}</div>
+    <div class="grid">${card('Coming up', next.map(jobLine).join(''), 'No coming trips.', 'full')}${card('Not paid yet', owing.map(jobLine).join(''), 'Everyone has paid.', 'full')}${card('Done and paid', done.slice(0, 30).map(jobLine).join(''), 'Nothing yet.', 'full')}</div>`;
+};
+function bookingForm(b) {
+  const local = b ? new Date(new Date(b.job_at).getTime() + 8 * 3600000).toISOString().slice(0, 16) : '';
+  const opt = (list, now) => Object.entries(list).map(([v, t]) => `<option value="${v}" ${v === now ? 'selected' : ''}>${t}</option>`).join('');
+  sheet.innerHTML = `<form><h1>${b ? 'Edit booking' : 'Add booking'}</h1>
+    ${b ? '' : `<label>Paste the chat message or Viator email<textarea id="k-text" rows="3" style="width:100%"></textarea></label>
+    <label>Or choose a screenshot (crop off phone numbers and addresses first)<input id="k-shot" type="file" accept="image/*"></label>
+    <button type="button" class="light" id="k-read">Fill in for me</button><p><small id="k-note">Google's free reader sees what you paste here.</small></p>`}
+    <label>Business<select id="k-biz">${opt({ supershuttle: 'Super Shuttle', pantrychef: 'PantryChef' }, b?.business)}</select></label>
+    <label>Where it came from<select id="k-chan">${opt(CHANNELS, b?.channel || 'whatsapp')}</select></label>
+    <label>Customer<input id="k-cust" maxlength="80" required value="${esc(b?.customer || '')}"></label>
+    <label>Trip date and time (Singapore)<input id="k-when" type="datetime-local" required value="${local}"></label>
+    <label>From, to, notes<input id="k-det" maxlength="300" value="${esc(b?.details || '')}"></label>
+    <label>Price (S$)<input id="k-price" type="number" step="0.01" min="0" required value="${b?.price ?? ''}"></label>
+    <label>Fees taken by Viator, PayPal etc. (S$)<input id="k-fees" type="number" step="0.01" min="0" value="${b?.fees ?? 0}"></label>
+    <label>Driver<input id="k-drv" maxlength="60" value="${esc(b?.driver || '')}"></label>
+    <label>Driver pay (S$)<input id="k-dpay" type="number" step="0.01" min="0" value="${b?.driver_pay ?? 0}"></label>
+    <div class="warn" id="k-err" hidden></div>
+    <div class="two"><button type="button" class="light" id="k-cancel">Close</button><button>Save booking</button></div></form>`;
+  const el = id => document.getElementById('k-' + id);
+  el('cancel').onclick = () => sheet.close();
+  if (!b) el('read').onclick = async () => {
+    el('note').textContent = 'Reading…';
+    try {
+      const file = el('shot').files[0], ask = { action: 'booking' };
+      if (file) {
+        const small = await shrink(file);
+        ask.image = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(small); });
+      } else if (el('text').value.trim()) ask.text = el('text').value.slice(0, 4000);
+      else throw new Error('paste a message or choose a screenshot first');
+      const got = await helper(ask);
+      if (got.customer) el('cust').value = String(got.customer).slice(0, 80);
+      if (/^\d{4}-\d\d-\d\d$/.test(got.date)) el('when').value = got.date + 'T' + (/^\d\d:\d\d$/.test(got.time) ? got.time : '00:00');
+      if (got.details) el('det').value = String(got.details).slice(0, 300);
+      if (got.price > 0) el('price').value = Number(got.price).toFixed(2);
+      if (CHANNELS[got.channel]) el('chan').value = got.channel;
+      el('note').textContent = 'Filled in. Check every box before saving.';
+    } catch (err) { el('note').textContent = 'Not read: ' + err.message + '. You can type it in.'; }
+  };
+  sheet.querySelector('form').onsubmit = async ev => {
+    ev.preventDefault();
+    const row = { business: el('biz').value, channel: el('chan').value, customer: el('cust').value.trim(), job_at: el('when').value + ':00+08:00', details: el('det').value.trim() || null,
+      price: +el('price').value, fees: +el('fees').value || 0, driver: el('drv').value.trim() || null, driver_pay: +el('dpay').value || 0 };
+    try {
+      await api(b ? `bookings?id=eq.${+b.id}` : 'bookings', { method: b ? 'PATCH' : 'POST', body: JSON.stringify(row) });
+      sheet.close(); load();
+    } catch (err) { el('err').textContent = 'Not saved: ' + err.message; el('err').hidden = false; }
+  };
+  sheet.showModal();
+}
+async function jobAction(what, id) {
+  const b = db.bookings.find(x => x.id === +id);
+  if (what === 'new') return bookingForm();
+  if (what === 'edit') return bookingForm(b);
+  const ask = { paid: `Mark ${money(+b?.price)} from ${b?.customer} as paid?`, driver: `Mark ${money(+b?.driver_pay)} to the driver as paid?`, cancel: `Cancel the booking for ${b?.customer}?` }[what];
+  if (!b || !confirm(ask)) return;
+  await api(`bookings?id=eq.${+b.id}`, { method: 'PATCH', body: JSON.stringify(what === 'paid' ? { paid_at: new Date().toISOString(), paid_how: 'Ticked by you' } : what === 'driver' ? { driver_paid: true } : { cancelled: true }) });
+  load();
+}
+
+// ---------- Reports ----------
+// Pick & Go profit comes from the orders: commission, plus delivery charged less delivery paid, less other costs.
+function pickngoBooks(f, key) {                       // key is a month "2026-12" or a day "2026-12-29"
+  const orders = db.orders.filter(o => sgDay(o.placed_at).startsWith(key)), matched = orders.filter(o => f.cost[o.order_no] !== undefined);
+  const other = sum(db.bank_lines.filter(l => l.business === 'pickngo' && ['cost', 'refund', 'driver'].includes(l.kind) && sgDay(l.at).startsWith(key)), l => l.money_out - l.money_in);
+  const earned = sum(orders, o => o.earned), delivery = sum(matched, o => o.delivery_fee) - sum(matched, o => f.cost[o.order_no]);
+  return { orders: orders.length, unmatched: orders.filter(o => o.delivery_fee > 0 && f.cost[o.order_no] === undefined).length, earned, delivery, other, profit: earned + delivery - other };
+}
+const cashCosts = m => db.expenses.filter(x => x.paid_by === 'cash' && ['supershuttle', 'pantrychef'].includes(x.bucket) && sgDay(x.at).startsWith(m));
+function owedLists(f) {
+  const jobs = db.bookings.filter(b => !b.cancelled), today = sgDay(Date.now());
+  const shops = Object.entries(group(unpaid, o => f.shop(o.merchant_id), o => o.payout)).sort((a, b) => b[1] - a[1]);
+  return {
+    toYou: jobs.filter(b => !b.paid_at).sort((a, b) => a.job_at.localeCompare(b.job_at)).map(b => [b.customer + ' · trip ' + shortDate(sgDay(b.job_at)), +b.price]),
+    byYou: [...shops.map(([n, v]) => [n + ' (orders)', v]),
+      ...db.merchants.filter(m => m.is_evertop && m.debt_opening !== null).map(m => [m.name + ' (old debt)', m.debt_opening - sum(db.orders.filter(o => o.merchant_id === m.id && o.paid_at), o => o.payout - o.subtotal * 0.85)]),
+      ...jobs.filter(b => b.driver_pay > 0 && !b.driver_paid && sgDay(b.job_at) <= today).map(b => ['Driver ' + (b.driver || '') + ' · trip ' + shortDate(sgDay(b.job_at)), +b.driver_pay]),
+      ...db.bills.filter(b => !b.done && b.amount).map(b => [b.name + ' (due ' + shortDate(b.due_date) + ')', +b.amount])]
+  };
+}
+function shopPayments(f, m) {
+  return db.bank_lines.filter(l => l.kind === 'merchant' && sgDay(l.at).startsWith(m)).sort((a, b) => b.at.localeCompare(a.at)).map(l => {
+    const o = l.order_no && db.orders.find(o => o.order_no === l.order_no);
+    const note = !l.order_no ? 'No order number on the payment' : !o ? 'Order ' + l.order_no + ' is not in Saku' : Math.abs(o.payout - l.money_out) < 0.005 ? 'Matches' : 'Differs: Saku expected ' + money(+o.payout);
+    return { day: sgDay(l.at), order: l.order_no || '', shop: o ? f.shopOf[o.merchant_id].name : '', paid: +l.money_out, note };
+  });
+}
+const parts = t => [['Money from customers', t.sale], ['Food shops', -t.merchant], ['Deliveries', -t.delivery], ['Drivers', -t.driver], ['Business costs', -t.cost], ['Bank charges', -t.fee], ['Refunds', -t.refund], ['Cash you paid', -t.cash]].filter(x => Math.abs(x[1]) >= 0.005);
+SCREENS.reports = f => {
+  if (!db.v10) return notReady10('Reports');
+  const m = month3(), p = pickngoBooks(f, m), lines = db.bank_lines.filter(l => sgDay(l.at).startsWith(m)), by = books(lines, cashCosts(m)), owed = owedLists(f);
+  const days = [...new Set([...db.orders.map(o => sgDay(o.placed_at))].filter(d => d.startsWith(m)))].sort().reverse();
+  const trips = biz => db.bookings.filter(b => !b.cancelled && b.business === biz && sgDay(b.job_at).startsWith(m));
+  const other = biz => { const t = by[biz], j = trips(biz); return card(BIZ[biz], parts(t).map(([k, v]) => stat(k, money(v))).join('') + (parts(t).length ? stat('<b>Money left over (bank)</b>', money(t.profit)) : '') +
+    (j.length ? stat(`Profit on ${j.length} booked trip(s)`, money(sum(j, profitOf))) : ''), 'Nothing this month.'); };
+  const pays = shopPayments(f, m), waiting = lines.filter(l => !l.kind);
+  const list = rows => rows.map(([k, v]) => stat(esc(k), money(v))).join('') + (rows.length ? stat('<b>Total</b>', money(sum(rows, r => r[1]))) : '');
+  return title('Reports', monthBox() + '<button data-report="download">Download</button>') +
+    (waiting.length ? `<div class="warn">${waiting.length} bank line(s) this month still need your answer, so these figures are not complete. <a href="#bank">Answer them</a></div>` : '') + `<div class="grid">
+    ${card('Pick &amp; Go SG profit', stat(`Commission (${p.orders} orders)`, money(p.earned)) + stat('Delivery gain or loss', money(p.delivery)) + stat('Other costs and refunds', money(-p.other)) + stat('<b>Profit</b>', money(p.profit)) +
+      (p.unmatched ? `<div class="row"><small>${p.unmatched} delivery order(s) have no delivery cost yet, so delivery is not complete.</small></div>` : ''), '')}
+    ${card('Pick &amp; Go SG by day', days.map(d => { const x = pickngoBooks(f, d); return line('orders', shortDate(d), [`${x.orders} order(s) · commission ${money(x.earned)} · delivery ${money(x.delivery)}`], money(x.profit)); }).join(''), 'No orders in Saku for this month.')}
+    ${other('supershuttle')}${other('pantrychef')}${other('company')}
+    ${card('Money owed to you', list(owed.toYou), 'Nobody owes you.')}${card('Money you still owe', list(owed.byYou), 'You owe nothing.')}
+    ${card('Payments to food shops', pays.map(x => line('pay', esc(x.shop || 'Shop payment') + (x.order ? ' · order ' + x.order : ''), [shortDate(x.day), esc(x.note)], money(x.paid))).join(''), 'No shop payments on the bank statement this month.', 'full')}</div>`;
+};
+function downloadReport() {
+  const f = figures(), m = month3(), p = pickngoBooks(f, m), by = books(db.bank_lines.filter(l => sgDay(l.at).startsWith(m)), cashCosts(m)), owed = owedLists(f);
+  const r2 = n => Math.round(n * 100) / 100;
+  const rows = [['Saku monthly report', monthName(m)], [], ['Pick & Go SG profit'], ['Orders', p.orders], ['Commission', r2(p.earned)], ['Delivery gain or loss', r2(p.delivery)], ['Other costs and refunds', r2(-p.other)], ['Profit', r2(p.profit)]];
+  for (const b of Object.keys(BIZ)) { rows.push([], [BIZ[b] + ': money through the bank']); parts(by[b]).forEach(([k, v]) => rows.push([k, r2(v)])); rows.push(['Left over', r2(by[b].profit)]); }
+  rows.push([], ['Money owed to you'], ...owed.toYou.map(([k, v]) => [k, r2(v)]), [], ['Money you still owe'], ...owed.byYou.map(([k, v]) => [k, r2(v)]));
+  rows.push([], ['Payments to food shops'], ['Date', 'Order', 'Shop', 'Paid S$', 'Check'], ...shopPayments(f, m).map(x => [x.day, x.order, x.shop, x.paid, x.note]));
+  rows.push([], ['Every bank line'], ['Date', 'Who', 'What it is', 'Business', 'In S$', 'Out S$', 'Bank description'],
+    ...db.bank_lines.filter(l => sgDay(l.at).startsWith(m)).sort((a, b) => a.at.localeCompare(b.at)).map(l => [sgDay(l.at), l.party, KINDS_BANK[l.kind] || 'Needs answer', BIZ[l.business] || 'Personal', +l.money_in, +l.money_out, l.description]));
+  download(`saku-report-${m}.csv`, '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
+}
+
+// ---------- Phase 3 buttons and boxes ----------
+$.addEventListener('click', async ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  try {
+    if (d.bank === 'pick') return document.getElementById('csvs').click();
+    if (d.bank === 'cancel') { bankFound = null; return draw(); }
+    if (d.bank === 'save') {
+      b.disabled = true; b.textContent = 'Saving…';
+      await saveBank();
+      const done = await settle();
+      view.bankNote = `Saved ${bankFound.rows.length} line(s). Marked ${done.orders} order(s) and ${done.bookings} booking(s) as paid.`;
+      bankFound = null; return load();
+    }
+    if (d.job) { const [what, id] = d.job.split(':'); return await jobAction(what, id); }
+    if (d.report) return downloadReport();
+  } catch (err) { alert('That did not save: ' + err.message); load(); }
+});
+$.addEventListener('change', async ev => {
+  const el = ev.target, d = el.dataset;
+  try {
+    if (el.id === 'csvs' && el.files.length) {
+      document.getElementById('bank-note').textContent = 'Reading…';
+      try { bankFound = await readBank([...el.files]); view.bankNote = ''; } catch (err) { bankFound = null; view.bankNote = 'Not read. ' + err.message; }
+      return draw();
+    }
+    if (d.pick) { view[d.pick] = el.value; return draw(); }
+    if ((d.line !== undefined || d.party !== undefined) && el.value) {
+      const [kind, business] = el.value.split('|');
+      el.disabled = true;
+      if (d.line !== undefined) await api(`bank_lines?id=eq.${encodeURIComponent(d.line)}`, { method: 'PATCH', body: JSON.stringify({ kind, business }) });
+      else {
+        await api('bank_rules?on_conflict=party', { method: 'POST', headers: 'merge', body: JSON.stringify({ party: d.party, kind, business }) });
+        await api(`bank_lines?party=eq.${encodeURIComponent(d.party)}&kind=is.null`, { method: 'PATCH', body: JSON.stringify({ kind, business }) });
+      }
+      await settle(); load();
+    }
+  } catch (err) { alert('That did not save: ' + err.message); load(); }
+});
+$.addEventListener('input', ev => {
+  const k = ev.target.dataset.view3; if (!k) return;
+  view[k] = ev.target.value;
+  document.getElementById('list3').innerHTML = SCREENS.bankList();
 });
 
 // Offer to install: Android gives a button, iPhone can only be told where to tap.
