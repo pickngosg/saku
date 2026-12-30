@@ -112,6 +112,13 @@ textarea{font:inherit;border-radius:14px;border:1px solid #C9BFA8;padding:10px 1
 .head2 small{color:var(--soft)}.scroll{overflow-x:auto}table.rev{width:100%;border-collapse:collapse}table.rev th,table.rev td{text-align:right;padding:10px 6px;border-bottom:1px solid var(--line)}table.rev th:first-child,table.rev td:first-child{text-align:left}
 @media (max-width:900px){.bizrow{grid-template-columns:minmax(0,1fr)}table.rev{font-size:13px}}
 .meter{height:10px;border-radius:6px;background:var(--line);margin:8px 0;min-width:180px}.meter i{display:block;height:100%;border-radius:6px;background:var(--green)}.meter.near i{background:#C9870C}.meter.over i{background:#A33A2A}
+.card.pad{padding:18px 22px;min-width:0}.card.pad .acts{margin-top:10px;display:flex;gap:10px;flex-wrap:wrap}.card.pad>small,.card.pad small{color:var(--soft)}
+.hb{display:grid;grid-template-columns:minmax(90px,170px) 1fr auto;gap:10px;align-items:center;margin:9px 0}.hb span{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hb i{height:12px;background:var(--line);border-radius:6px;overflow:hidden}.hb u{display:block;height:100%;background:var(--green)}.hb u.low{background:#A33A2A}.hb b{font-size:14px;text-align:right}
+.donut{display:flex;gap:22px;align-items:center;flex-wrap:wrap}.ring{width:150px;height:150px;border-radius:50%;-webkit-mask:radial-gradient(circle,#0000 52%,#000 53%);mask:radial-gradient(circle,#0000 52%,#000 53%);flex:none}.key{display:flex;gap:8px;align-items:center;font-size:14px;margin:5px 0;flex-wrap:wrap}.key i{width:12px;height:12px;border-radius:3px}
+.tips{margin:0;padding-left:20px}.tips li{margin:8px 0}.tag{padding:3px 10px;border-radius:20px;font-size:13px;color:#fff}.tag.good{background:var(--green)}.tag.mid{background:#8A6100}.tag.bad{background:#A33A2A}
+button.link{background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit;text-align:left;min-height:0;height:auto}
+.tabs{flex-wrap:wrap}@media (max-width:700px){.hb{grid-template-columns:110px 1fr auto}}
+.grid>*{min-width:0}.page>.acts{display:flex;flex-wrap:wrap;gap:8px}.page>.acts select{max-width:100%;min-width:0}
 </style>
 </head>
 <body>
@@ -124,7 +131,7 @@ textarea{font:inherit;border-radius:14px;border:1px solid #C9BFA8;padding:10px 1
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-30.1';
+const VERSION = '2026-12-30.2';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -197,10 +204,10 @@ const ICON = {
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 const ALL_PAGES = [['home', 'Dashboard', 'Home', 'home'], ['pay', 'Pay merchants', 'Pay', 'pay'], ['orders', 'Orders', 'Orders', 'orders'], ['spend', 'Spending', 'Spending', 'spend'],
-  ['bank', 'Bank', '', 'file'], ['trips', 'Bookings', '', 'biz'], ['reports', 'Reports', '', 'earn'], ['deliveries', 'Deliveries', '', 'bike'], ['biz', 'Businesses', '', 'biz'], ['who', 'Who is this?', '', 'who'], ['backup', 'Backup', '', 'backup'],
+  ['health', 'Business health', '', 'earn'], ['bank', 'Bank', '', 'file'], ['trips', 'Bookings', '', 'biz'], ['reports', 'Reports', '', 'earn'], ['deliveries', 'Deliveries', '', 'bike'], ['biz', 'Businesses', '', 'biz'], ['who', 'Who is this?', '', 'who'], ['backup', 'Backup', '', 'backup'],
   ['budgets', 'Budgets', '', 'earn'], ['travel', 'Travel', '', 'spend'], ['household', 'Household', '', 'home'], ['bills', 'Bills', '', 'bill'], ['statements', 'Statements', '', 'file'], ['family', 'Family', '', 'who']];
 // Family members get a smaller menu: their own spending and the household list.
-const pages = () => isOwner() ? ['home', 'pay', 'orders', 'spend', 'budgets', 'travel', 'bank', 'trips', 'reports', 'household', 'bills', 'deliveries', 'biz', 'who', 'statements', 'family', 'backup'].map(id => ALL_PAGES.find(p => p[0] === id))
+const pages = () => isOwner() ? ['home', 'health', 'pay', 'orders', 'spend', 'budgets', 'travel', 'bank', 'trips', 'reports', 'household', 'bills', 'deliveries', 'biz', 'who', 'statements', 'family', 'backup'].map(id => ALL_PAGES.find(p => p[0] === id))
   : [['spend', 'My spending', 'Mine', 'spend'], ['travel', 'Travel', 'Travel', 'spend'], ['household', 'Household', 'Home', 'home']];
 const page = () => { const p = location.hash.slice(1); return p === 'more' || pages().some(x => x[0] === p) ? p : pages()[0][0]; };
 
@@ -214,10 +221,11 @@ async function load() {
     const owner = role === 'owner';
     const v10 = owner && await api('bookings?select=id&limit=1').then(() => true, () => false);   // false until update_10.sql is run
     const v11 = await api('travel?select=id&limit=1').then(() => true, () => false);            // false until update_11.sql is run
+    const v12 = owner && await api('sales?select=order_no&limit=1').then(() => true, () => false);   // false until update_12.sql is run
     if (v11) await sendWaiting();                                                               // anything added without internet
-    const names = owner ? Object.keys(TABLES).filter(t => (v8 || !['bills', 'family_members', 'push_subs'].includes(t)) && (v10 || !NEW_TABLES.includes(t)) && (v11 || !TABLES_11.includes(t))) : ['expenses', ...(v11 ? ['travel'] : [])];
+    const names = owner ? Object.keys(TABLES).filter(t => (v8 || !['bills', 'family_members', 'push_subs'].includes(t)) && (v10 || !NEW_TABLES.includes(t)) && (v11 || !TABLES_11.includes(t)) && (v12 || t !== 'sales')) : ['expenses', ...(v11 ? ['travel'] : [])];
     const lists = await Promise.all(names.map(everything));
-    const d = { merchants: [], orders: [], payments: [], payees: [], deliveries: [], expenses: [], capture_status: [], bills: [], family_members: [], push_subs: [], household: [], bank_lines: [], bank_rules: [], bookings: [], budgets: [], travel: [], role, v8, v10, v11 };
+    const d = { merchants: [], orders: [], payments: [], payees: [], deliveries: [], expenses: [], capture_status: [], bills: [], family_members: [], push_subs: [], household: [], bank_lines: [], bank_rules: [], bookings: [], budgets: [], travel: [], sales: [], role, v8, v10, v11, v12 };
     names.forEach((n, i) => d[n] = lists[i]);
     if (v8) d.household = await api('rpc/household_items', { method: 'POST', body: '{}' });
     d.relatives = owner ? await api('relatives?select=name&order=name').catch(() => null) : null;
@@ -788,7 +796,7 @@ document.addEventListener('pointerdown', showTip);
 
 // ---------- Backup: a copy of your records, saved to this computer or phone ----------
 // Each list is named with the column used to read it in a steady order.
-const TABLES = { merchants: 'id', orders: 'order_no', payments: 'ref', payees: 'payee', deliveries: 'lalamove_id', expenses: 'id', capture_status: 'mailbox', bills: 'id', family_members: 'user_id', push_subs: 'endpoint', bank_lines: 'id', bank_rules: 'party', bookings: 'id', budgets: 'name', travel: 'id' };
+const TABLES = { merchants: 'id', orders: 'order_no', payments: 'ref', payees: 'payee', deliveries: 'lalamove_id', expenses: 'id', capture_status: 'mailbox', bills: 'id', family_members: 'user_id', push_subs: 'endpoint', bank_lines: 'id', bank_rules: 'party', bookings: 'id', budgets: 'name', travel: 'id', sales: 'order_no' };
 // The database hands out at most 1000 rows at a time, so keep asking until nothing is left.
 async function everything(table) {
   const all = [];
@@ -829,7 +837,7 @@ async function backup(kind, button) {
   button.disabled = true; button.textContent = 'Preparing…';
   try {
     const d = {};
-    for (const t of Object.keys(TABLES)) if (t !== 'push_subs' && (db.v8 || !['bills', 'family_members'].includes(t)) && (db.v10 || !NEW_TABLES.includes(t)) && (db.v11 || !TABLES_11.includes(t))) d[t] = await everything(t);
+    for (const t of Object.keys(TABLES)) if (t !== 'push_subs' && (db.v8 || !['bills', 'family_members'].includes(t)) && (db.v10 || !NEW_TABLES.includes(t)) && (db.v11 || !TABLES_11.includes(t)) && (db.v12 || t !== 'sales')) d[t] = await everything(t);
     const day = sgDay(Date.now());
     if (kind === 'excel') download(`saku-records-${day}.csv`, excelCopy(d), 'text/csv;charset=utf-8');
     else {
@@ -1489,6 +1497,296 @@ $.addEventListener('click', async ev => {
       db ? draw() : offlineScreen();
     }
   } catch (err) { alert('That did not save: ' + err.message); load(); }
+});
+
+// ========== Business health: every order, what it made, and whether the shop was paid ==========
+const n0 = v => { const x = Number(String(v ?? '').replace(/,/g, '')); return Number.isFinite(x) ? x : 0; };
+const r2 = v => Math.round(v * 100) / 100;
+const table = text => { const rows = csvRows(text.replace(/^\ufeff/, '')); return { head: rows[0] || [], rows: rows.slice(1).filter(r => r.length > 2) }; };
+// Hyperzod's "Order export". Customer details are only used to tell repeat buyers apart, then dropped.
+function readHyperzod(t) {
+  const at = name => t.head.indexOf(name), get = (r, name) => r[at(name)] ?? '';
+  const extra = t.head.map((h, i) => /Surcharge|Service Fee|Platform/i.test(h) ? i : -1).filter(i => i >= 0);
+  return t.rows.map(r => {
+    const when = get(r, 'Date') + 'T' + get(r, 'Time').padStart(5, '0') + ':00+08:00';
+    const day = get(r, 'Schedule Date'), slot = get(r, 'Schedule Time Slot').match(/(\d\d:\d\d)/);
+    return { order_no: +get(r, 'Order ID'), merchant: get(r, 'Merchant').trim(), at: when, due: /^\d{4}/.test(day) ? new Date(day + 'T' + (slot ? slot[1] + ':00Z' : '12:00:00+08:00')).toISOString() : when,   // Hyperzod writes time slots 8 hours behind Singapore
+      status: get(r, 'Order Status'), pay_status: get(r, 'Payment Status'), type: get(r, 'Transaction Type'), subtotal: n0(get(r, 'Sub Total')), cost_price: n0(get(r, 'Cost Price')),
+      delivery_fee: n0(get(r, 'Delivery Fee')), surcharges: r2(extra.reduce((a, i) => a + n0(r[i]), 0)), discount: n0(get(r, 'Discounted Value')), wallet: n0(get(r, 'Wallet')),
+      membership: n0(get(r, 'Membership')), grand_total: n0(get(r, 'Grand Total')), refunded: n0(get(r, 'Refunded Amount')), who: get(r, 'Customer Mobile').replace(/\D/g, '') };
+  }).filter(o => o.order_no);
+}
+// Stripe's payments export: only the card fee for each order number is kept.
+function readStripe(t) {
+  const i = n => t.head.indexOf(n), fees = {};
+  t.rows.forEach(r => {
+    const m = (r[i('Description')] || '').match(/^order-(\d+)$/i);
+    if (m && ['Paid', 'Refunded', 'succeeded'].includes(r[i('Status')])) fees[m[1]] = r2((fees[m[1]] || 0) + n0(r[i('Fee')]));
+  });
+  return fees;
+}
+const readTrips = t => t.rows.map(r => ({ lalamove_id: r[0], at: r[1], price: n0(r[2]), drop_key: r[3] || null, pickup: r[4] || null, shop: r[5] || null }));
+
+const shopRule = (name, merchants) => {
+  const plain = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const m = merchants.find(m => plain(m.name) === plain(name));
+  const evertop = /evertop/i.test(name), tash = /tash|spyke|ali.?s mom/i.test(name);
+  return { id: m?.id, evertop, commission: m ? +m.commission : evertop ? 0.15 : tash ? 0 : 0.18, gst: m ? +m.gst : tash ? 0.09 : 0 };
+};
+// what you should pay the shop for an order, by your own rules
+const rulePay = (s, r) => r2(r.evertop ? (/pick/i.test(s.type) ? s.subtotal * 0.965 - 0.6 : s.subtotal + 0.8) : s.subtotal * (1 - r.commission) * (1 + r.gst));
+const done = s => s.status === 'Completed' && s.pay_status !== 'refunded';
+const minutes = (a, b) => (new Date(a) - new Date(b)) / 60000;
+
+// Lalamove does not know your order numbers, so a trip is matched by where it was picked up and when.
+// Each trip is used once. Where two orders could fit, the one closest in time and price wins.
+function matchTrips(sales, trips) {
+  const orders = sales.filter(s => done(s) && s.type === 'Delivery');
+  const fits = (o, t) => { const m = minutes(t.at, o.due); return o.due === o.at ? m > -10 && m < 240 : m > -200 && m < 75; };
+  const where = t => String(t.pickup || '').slice(0, 14).toLowerCase();
+  // a Lalamove receipt names the shop; that is better than guessing from the address
+  const plain = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const sameShop = (t, o) => plain(o.merchant).startsWith(plain(t.shop));
+  // step 1: learn which shops are collected from which pickup address
+  const seen = {}, shopTrips = {};
+  trips.filter(t => !t.order_no).forEach(t => { const c = orders.filter(o => fits(o, t)); c.forEach(o => { const k = where(t) + '|' + o.merchant; seen[k] = (seen[k] || 0) + 1 / c.length; }); });
+  const count = {}; orders.forEach(o => { if (trips.length && o.at >= trips[0].at.slice(0, 7)) count[o.merchant] = (count[o.merchant] || 0) + 1; });
+  const usual = {};
+  Object.entries(seen).forEach(([k, v]) => { const [w, shop] = k.split('|'); const score = v / (count[shop] || 1); if (v >= 0.5 && score > (shopTrips[shop]?.score || 0)) shopTrips[shop] = { w, score }; });
+  Object.entries(shopTrips).forEach(([shop, x]) => (usual[shop] = x.w));
+  // step 2: give each trip to the best order from a shop collected there
+  const pairs = [];
+  trips.forEach(t => orders.forEach(o => { if (fits(o, t) && (t.shop ? sameShop(t, o) : usual[o.merchant] === where(t))) pairs.push({ t, o, score: Math.abs(minutes(t.at, o.due)) / 60 + Math.abs(o.delivery_fee - t.price) / 8 }); }));
+  pairs.sort((a, b) => a.score - b.score);
+  const used = new Set(), cost = {}, first = {}, by = {};
+  // trips already tied to an order stay with it
+  trips.forEach(t => { if (t.order_no) { used.add(t.lalamove_id); by[t.lalamove_id] = t.order_no; cost[t.order_no] = r2((cost[t.order_no] || 0) + t.price); first[t.order_no] = t; } });
+  pairs.forEach(({ t, o }) => { if (used.has(t.lalamove_id) || first[o.order_no]) return; used.add(t.lalamove_id); first[o.order_no] = t; cost[o.order_no] = t.price; by[t.lalamove_id] = o.order_no; });
+  // a big order can need several cars: add trips that left the same place within minutes of the first
+  trips.forEach(t => { if (used.has(t.lalamove_id)) return; const o = Object.entries(first).find(([, f]) => where(f) === where(t) && Math.abs(minutes(t.at, f.at)) <= 6); if (o) { used.add(t.lalamove_id); cost[o[0]] = r2(cost[o[0]] + t.price); by[t.lalamove_id] = +o[0]; } });
+  return { cost, by, used: used.size, spare: trips.filter(t => !used.has(t.lalamove_id)) };
+}
+
+// Was the shop paid? First by order number, then by amount, then by lump sums to the same shop.
+function paidCheck(sales, merchants, payments, bankLines, orders) {
+  const out = {}, list = sales.filter(done).sort((a, b) => a.at.localeCompare(b.at));
+  const rules = Object.fromEntries([...new Set(list.map(s => s.merchant))].map(m => [m, shopRule(m, merchants)]));
+  const group = id => { const m = merchants.find(x => x.id === id); return !m ? null : m.is_evertop ? 'evertop' : /^ministry of rojak/i.test(m.name) ? 'rojak' : 'm' + m.id; };
+  const groupOf = s => /evertop/i.test(s.merchant) ? 'evertop' : /ministry of rojak/i.test(s.merchant) ? 'rojak' : group(rules[s.merchant].id);
+  const byNo = {}; bankLines.forEach(l => { if (l.kind === 'merchant' && l.order_no) byNo[l.order_no] = r2((byNo[l.order_no] || 0) + +l.money_out); });
+  (orders || []).forEach(o => { if (o.paid_at && !byNo[o.order_no] && o.paid_ref === 'manual') byNo[o.order_no] = +o.payout; });
+  const spare = [
+    ...payments.filter(p => p.kind === 'merchant').map(p => ({ g: group(p.merchant_id), amount: +p.amount, at: p.paid_at })),
+    ...bankLines.filter(l => l.kind === 'merchant' && !l.order_no).map(l => ({ g: null, amount: +l.money_out, at: l.at }))];
+  list.forEach(s => { if (byNo[s.order_no]) out[s.order_no] = { how: 'paid', amount: byNo[s.order_no] }; });
+  list.forEach(s => {
+    if (out[s.order_no]) return;
+    const g = groupOf(s), want = [rulePay(s, rules[s.merchant]), s.cost_price];
+    const fit = spare.filter(p => !p.used && (p.g === g || p.g === null) && want.some(w => Math.abs(p.amount - w) < 0.021) && minutes(p.at, s.at) > -2880 && minutes(p.at, s.due) < 45 * 1440)
+      .sort((a, b) => Math.abs(minutes(a.at, s.due)) - Math.abs(minutes(b.at, s.due)))[0];
+    if (fit) { fit.used = true; out[s.order_no] = { how: 'paid', amount: fit.amount }; }
+  });
+  // lump sums: what is left over for a shop pays its oldest unmatched orders
+  const pot = {}; spare.forEach(p => { if (!p.used && p.g) pot[p.g] = r2((pot[p.g] || 0) + p.amount); });
+  list.forEach(s => {
+    if (out[s.order_no]) return;
+    const g = groupOf(s), due = rulePay(s, rules[s.merchant]);
+    if (pot[g] >= due - 0.02) { pot[g] = r2(pot[g] - due); out[s.order_no] = { how: 'lump', amount: due }; }
+    else out[s.order_no] = { how: 'none', amount: 0 };
+  });
+  return out;
+}
+
+// One line for every order: what came in, what went out, and what was left for you.
+function ledger(sales, merchants, cost, paid) {
+  return sales.map(s => {
+    const rule = shopRule(s.merchant, merchants), due = rulePay(s, rule);
+    const food = r2(s.subtotal * rule.commission), trip = cost[s.order_no];
+    const needsTrip = s.type === 'Delivery', known = !needsTrip || trip !== undefined;
+    const delivery = needsTrip && known ? r2(s.delivery_fee + s.surcharges - trip) : needsTrip ? null : r2(s.surcharges);
+    const extras = r2(s.membership - s.discount - s.wallet - (s.card_fee || 0));
+    return { ...s, ok: done(s), food, payShop: due, trip, delivery, extras, made: known ? r2(food + delivery + extras) : null, atLeast: r2(food + extras + (known ? delivery : 0)),
+      keepRate: r2(s.subtotal * rule.commission), keepCost: s.cost_price ? r2(s.subtotal - s.cost_price) : null, paid: paid[s.order_no] };
+  });
+}
+
+function summarise(rows) {
+  const ok = rows.filter(r => r.ok), add = f => r2(ok.reduce((a, r) => a + (f(r) || 0), 0));
+  const known = ok.filter(r => r.type === 'Delivery' && r.trip !== undefined);
+  return { orders: ok.length, cancelled: rows.length - ok.length, lost: rows.filter(r => !r.ok).reduce((a, r) => a + r.grand_total, 0),
+    food: add(r => r.subtotal), made: add(r => r.atLeast), commission: add(r => r.food), discounts: add(r => r.discount + r.wallet), fees: add(r => r.card_fee),
+    charged: r2(known.reduce((a, r) => a + r.delivery_fee + r.surcharges, 0)), trips: r2(known.reduce((a, r) => a + r.trip, 0)), matched: known.length,
+    unmatched: ok.filter(r => r.type === 'Delivery' && r.trip === undefined).length, losing: ok.filter(r => r.made !== null && r.made < 0).length };
+}
+// ---------- Business health screen ----------
+// Unpacks the .zip that Hyperzod gives you, so you do not have to.
+async function fileText(file) {
+  if (!/\.zip$/i.test(file.name)) return [await file.text()];
+  const b = new Uint8Array(await file.arrayBuffer()), v = new DataView(b.buffer), out = [];
+  let e = b.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error(file.name + ' is not a zip Saku can open');
+  let p = v.getUint32(e + 16, true);
+  for (let n = v.getUint16(e + 10, true); n > 0; n--) {
+    const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nameLen = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nameLen));
+    const start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), data = b.subarray(start, start + size);
+    if (/\.csv$/i.test(name)) out.push(method === 0 ? new TextDecoder().decode(data) : await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text());
+    p += 46 + nameLen + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  return out;
+}
+const scramble = async phone => phone ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('saku:' + phone)))].slice(0, 8).map(x => x.toString(16).padStart(2, '0')).join('') : null;
+let healthFound = null;
+async function readHealth(files) {
+  let orders = [], fees = {}, trips = [];
+  for (const file of files) for (const text of await fileText(file)) {
+    const t = table(text), has = n => t.head.includes(n);
+    if (has('Order ID') && has('Cost Price')) orders = orders.concat(readHyperzod(t));
+    else if (has('Fee') && has('Description') && has('Status')) Object.assign(fees, readStripe(t));
+    else if (has('lalamove_id')) trips = trips.concat(readTrips(t));
+    else throw new Error(file.name + ' is not a Hyperzod export, a Stripe payments export or a Lalamove trips file');
+  }
+  const known = Object.fromEntries(db.sales.map(s => [s.order_no, s])), all = { ...known };
+  for (const { who, ...o } of orders) all[o.order_no] = { ...o, customer: await scramble(who), card_fee: known[o.order_no]?.card_fee ?? null };
+  Object.entries(fees).forEach(([n, f]) => { if (all[n]) all[n] = { ...all[n], card_fee: f }; });
+  const changed = Object.values(all).filter(s => JSON.stringify(s) !== JSON.stringify(known[s.order_no]));
+  const have = new Set(db.deliveries.map(d => d.lalamove_id)), fresh = trips.filter(t => !have.has(t.lalamove_id));
+  const match = matchTrips(Object.values(all), [...db.deliveries.map(d => ({ ...d, price: +d.price })), ...fresh]);
+  return { orders: orders.length, fees: Object.keys(fees).filter(n => all[n]).length, changed,
+    trips: fresh.map(t => ({ ...t, order_no: match.by[t.lalamove_id] || null })), tripsRead: trips.length };
+}
+async function saveHealth() {
+  const f = healthFound;
+  for (let i = 0; i < f.changed.length; i += 200)
+    await api('sales?on_conflict=order_no', { method: 'POST', headers: 'merge', body: JSON.stringify(f.changed.slice(i, i + 200)) });
+  for (let i = 0; i < f.trips.length; i += 200)
+    await api('deliveries?on_conflict=lalamove_id', { method: 'POST', headers: 'ignore', body: JSON.stringify(f.trips.slice(i, i + 200)) });
+}
+
+const TINTS = ['#14453D', '#C9870C', '#4E8F80', '#A33A2A', '#8A7F62', '#D9D0BC'];
+const hbars = (list, fmt = money) => { const top = Math.max(...list.map(x => Math.abs(x[1])), 1);
+  return list.map(([k, v]) => `<div class="hb"><span>${esc(k)}</span><i><u class="${v < 0 ? 'low' : ''}" style="width:${Math.max(1, Math.abs(v) / top * 100)}%"></u></i><b class="${v < 0 ? 'neg' : ''}">${fmt(v)}</b></div>`).join(''); };
+const donut = (list, fmt = money) => {
+  const all = list.reduce((a, x) => a + Math.max(0, x[1]), 0) || 1; let at = 0;
+  const stops = list.map((x, i) => { const from = at; at += Math.max(0, x[1]) / all * 100; return `${TINTS[i % 6]} ${from}% ${at}%`; }).join(',');
+  return `<div class="donut"><div class="ring" style="background:conic-gradient(${stops})"></div><div>${list.map((x, i) => `<div class="key"><i style="background:${TINTS[i % 6]}"></i><span>${esc(x[0])}</span><b>${Math.round(Math.max(0, x[1]) / all * 100)}%</b><small>${fmt(x[1])}</small></div>`).join('')}</div></div>`;
+};
+const panel = (name, html, cls = '') => `<div class="card pad ${cls}"><h2>${name}</h2>${html}</div>`;
+const grid = (head, rows, empty) => rows.length ? `<div class="scroll"><table class="rev"><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>` : `<small>${empty}</small>`;
+const signedMoney = v => v === null ? '<small>no cost yet</small>' : `<span class="${v < 0 ? 'neg' : ''}">${money(v)}</span>`;
+const shortShop = s => s.replace(/ Hainanese Boneless Chicken Rice/, ' Clementi').replace(/ & BBQ Chicken Wings/, '').replace(/^Tash Tish Tosh - /, 'Tash Tish ');
+const sumBy = (rows, key, val) => Object.entries(rows.reduce((a, r) => (a[key(r)] = (a[key(r)] || 0) + (val(r) || 0), a), {}));
+
+function healthData() {
+  const sales = db.sales.map(s => ({ ...s, subtotal: +s.subtotal, cost_price: +s.cost_price, delivery_fee: +s.delivery_fee, surcharges: +s.surcharges, discount: +s.discount, wallet: +s.wallet, membership: +s.membership, grand_total: +s.grand_total, card_fee: s.card_fee === null ? null : +s.card_fee }));
+  // trips from the history file are matched afresh each time; ones matched from your emails keep their order
+  const match = matchTrips(sales, db.deliveries.map(d => ({ ...d, price: +d.price, order_no: d.lalamove_id.startsWith('LM-') ? null : d.order_no })));
+  return { all: ledger(sales, db.merchants, match.cost, paidCheck(sales, db.merchants, db.payments, db.bank_lines, db.orders)), spare: match.spare };
+}
+const shopStats = rows => Object.values(rows.filter(r => r.ok).reduce((a, r) => {
+  const x = a[r.merchant] = a[r.merchant] || { name: r.merchant, orders: 0, food: 0, made: 0, rate: 0, cost: 0, lost: 0, last: '' };
+  x.orders++; x.food += r.subtotal; x.made += r.atLeast; x.rate += r.keepRate; x.cost += r.keepCost ?? r.keepRate; if (r.made !== null && r.made < 0) x.lost++; if (r.at > x.last) x.last = r.at; return a;
+}, {})).sort((a, b) => b.made - a.made);
+const verdict = (x, i) => x.made <= 0 || x.made / x.orders < 2 ? ['Fix', 'bad'] : Date.now() - new Date(x.last) > 60 * 86400000 ? ['Watch', 'mid'] : i < 8 ? ['Grow', 'good'] : ['Watch', 'mid'];
+
+function nextSteps(rows, shops, t) {
+  const tips = [], zero = shops.filter(x => x.rate === 0 && x.orders > 2), lead = shops[0];
+  if (zero.length) tips.push(`<b>Charge commission or a fee:</b> ${zero.map(x => esc(shortShop(x.name))).join(', ')} sold ${money(sum(zero, x => x.food))} of food with 0% for you.`);
+  const loss = rows.filter(r => r.ok && r.delivery !== null && r.type === 'Delivery' && r.delivery < 0);
+  if (loss.length) tips.push(`<b>Check delivery prices:</b> ${loss.length} of ${t.matched} deliveries cost more than you charged, ${money(-sum(loss, r => r.delivery))} in total.`);
+  const share = lead && t.made > 0 ? lead.made / t.made : 0;
+  if (share > 0.35) tips.push(`<b>Grow your other shops:</b> ${esc(shortShop(lead.name))} alone brings ${Math.round(share * 100)}% of what you make.`);
+  const quiet = shops.filter(x => Date.now() - new Date(x.last) > 90 * 86400000);
+  if (quiet.length) tips.push(`<b>Call quiet shops:</b> ${quiet.length} shop(s) have had no order for 3 months.`);
+  return tips.slice(0, 4);
+}
+
+SCREENS.health = () => {
+  if (!db.v12) return title('Business health') + '<div class="warn">Run update_12.sql in Supabase first, then tap Refresh.</div>';
+  const f = healthFound;
+  const upload = `<div class="card pad full"><h2>Add your files</h2><small>Choose together: the Hyperzod order export (.zip is fine), the Stripe payments export and lalamove_trips.csv. Read on this computer. Customer names, emails and phone numbers are not saved.</small>
+    <input type="file" id="hfiles" accept=".csv,.zip" multiple hidden><div class="acts"><button data-health="pick">Choose files</button></div><small id="hnote">${esc(view.hnote || '')}</small></div>`;
+  const check = f ? panel('Check, then save', stat('Orders read', f.orders) + stat('New or changed orders to save', f.changed.length) + stat('Orders with a Stripe card fee', f.fees) + stat('New Lalamove trips', `${f.trips.length} (${f.trips.filter(t => t.order_no).length} matched to orders)`) +
+    `<div class="acts"><button class="light" data-health="cancel">Cancel</button><button data-health="save">Save to Saku</button></div>`, 'full') : '';
+  if (!db.sales.length) return title('Business health') + upload + check;
+  const { all, spare } = healthData();
+  const month = view.hm || 'all', rows = all.filter(r => month === 'all' || sgDay(r.at).startsWith(month)), t = summarise(rows), shops = shopStats(rows), ok = rows.filter(r => r.ok);
+  const list = [...new Set(all.map(r => sgDay(r.at).slice(0, 7)))].sort().reverse(), tab = view.ht || 'over';
+  const head = title('Business health', `<select data-pick="hm" style="width:auto"><option value="all">All months</option>${list.map(m => `<option value="${m}" ${m === month ? 'selected' : ''}>${monthName(m)}</option>`).join('')}</select>`) +
+    `<div class="tabs">${[['over', 'Overview'], ['shops', 'Shops'], ['orders', 'Orders'], ['price', 'Price check'], ['pay', 'Shop payments'], ['cust', 'Customers']].map(([v, n]) => `<button data-ht="${v}" aria-pressed="${tab === v}">${n}</button>`).join('')}</div>`;
+  let body = '';
+  if (tab === 'over') {
+    const months = sumBy(all.filter(r => r.ok), r => sgDay(r.at).slice(0, 7), r => r.atLeast).sort();
+    const counts = Object.fromEntries(sumBy(all.filter(r => r.ok), r => sgDay(r.at).slice(0, 7), () => 1));
+    body = `<div class="tiles">${tile('earn', 'You made', money(t.made), 'after delivery, discounts and card fees', 'hero')}${tile('orders', 'Completed orders', String(t.orders), `${t.cancelled} cancelled`)}
+      ${tile('spend', 'Food sold', money(t.food), `average ${money(t.orders ? t.food / t.orders : 0)} an order`)}${tile('bike', 'Delivery gain or loss', money(t.charged - t.trips), `${t.matched} matched, ${t.unmatched} without a cost`)}</div>
+      <div class="grid">${panel('Do this next', `<ol class="tips">${nextSteps(rows, shops, t).map(x => `<li>${x}</li>`).join('')}</ol>`, 'full')}
+      ${panel('What you made, by month', hbars(months.map(([m, v]) => [monthName(m).replace(/ 20\d\d/, '') + ` · ${counts[m]} orders`, v])))}
+      ${panel('Where it went', hbars([['Commission on food', t.commission], ['Delivery charged', t.charged], ['Lalamove', -t.trips], ['Card fees', -t.fees], ['Discounts', -t.discounts]]) + `<small>Delivery costs are only known from 1 October 2026. Card fees cover the whole period.</small>`)}</div>`;
+  } else if (tab === 'shops') {
+    const top = shops.slice(0, 5).map(x => [shortShop(x.name), x.made]), rest = sum(shops.slice(5), x => x.made);
+    body = `<div class="grid">${panel('Makes you the most', hbars(shops.slice(0, 8).map(x => [shortShop(x.name), x.made])))}${panel('Share of what you make', donut(rest > 0 ? [...top, ['All others', rest]] : top))}
+      ${panel('Every shop', grid(['Shop', 'Orders', 'Food sold', 'You made', 'Per order', 'Lost money', 'Do'], shops.map((x, i) => { const [word, cls] = verdict(x, i); return [`<button class="link" data-shop="${esc(x.name)}">${esc(x.name)}</button>`, x.orders, money(x.food), signedMoney(x.made), signedMoney(x.made / x.orders), x.lost || '', `<span class="tag ${cls}">${word}</span>`]; }), 'No orders.') +
+        '<small><b>Grow:</b> earns well and is busy. <b>Watch:</b> small or gone quiet. <b>Fix:</b> you make under S$2 an order, or lose money. Tap a shop to see its orders.</small>', 'full')}</div>`;
+  } else if (tab === 'orders') {
+    const only = view.ho || 'all', shop = view.hs || '';
+    const pick = rows.filter(r => r.ok && (!shop || r.merchant === shop) && (only === 'all' || (only === 'lost' ? r.made !== null && r.made < 0 : r.made === null))).sort((a, b) => b.order_no - a.order_no);
+    body = `<div class="acts"><select data-pick="ho" style="width:auto">${[['all', 'All orders'], ['lost', 'Lost money'], ['none', 'No delivery cost yet']].map(([v, n]) => `<option value="${v}" ${v === only ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <select data-pick="hs" style="width:auto"><option value="">All shops</option>${shops.map(x => `<option ${x.name === shop ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="light" data-health="csv">Download all</button></div>
+      ${panel(`${pick.length} order(s)`, grid(['Order', 'Shop', 'Commission', 'Delivery charged', 'Lalamove', 'Card fee', 'Made or lost'], pick.slice(0, 300).map(r => [`${r.order_no}<small> ${shortDate(sgDay(r.at))}</small>`, esc(shortShop(r.merchant)), money(r.food), r.type === 'Delivery' ? money(r.delivery_fee + r.surcharges) : `<small>${esc(r.type)}</small>`, r.trip === undefined ? '' : money(r.trip), r.card_fee === null ? '' : money(r.card_fee), signedMoney(r.made)]), 'No orders like that.'), 'full')}
+      ${spare.length ? `<small>${spare.length} Lalamove trip(s) did not match any order (cancelled orders, personal trips or jobs outside the website).</small>` : ''}`;
+  } else if (tab === 'price') {
+    const withCost = shops.filter(x => x.rate > 0 || x.cost > 0);
+    body = `<div class="grid">${panel('Commission at your rate, and by Hyperzod cost price', grid(['Shop', 'Food sold', 'At your rate', 'By cost price', 'Difference'], [...withCost].sort((a, b) => Math.abs(b.cost - b.rate) - Math.abs(a.cost - a.rate)).map(x => [esc(x.name), money(x.food), money(x.rate), money(x.cost), signedMoney(x.cost - x.rate)]), 'No orders.') +
+      `<small>By cost price = what the customer paid for food, less Hyperzod's cost price. A minus means the cost prices in Hyperzod leave you less than your commission rate: check that shop's menu prices.</small>`, 'full')}</div>`;
+  } else if (tab === 'pay') {
+    const by = how => ok.filter(r => r.paid?.how === how), none = by('none');
+    const shopsOwed = sumBy(none, r => r.merchant, r => r.payShop).sort((a, b) => b[1] - a[1]);
+    body = `<div class="tiles">${tile('pay', 'Payment found', String(by('paid').length), money(sum(by('paid'), r => r.paid.amount)))}${tile('pay', 'Covered by lump sums', String(by('lump').length), money(sum(by('lump'), r => r.paid.amount)))}${tile('bill', 'No payment found', String(none.length), money(sum(none, r => r.payShop)), 'hero')}</div>
+      <div class="warn">"No payment found" means Saku cannot see it in the bank and PayLah statements you uploaded. It may have been paid in cash or from another account, so check before paying again.</div>
+      <div class="grid">${panel('By shop', hbars(shopsOwed.slice(0, 12).map(([k, v]) => [shortShop(k), v])) || '<small>Every order has a payment.</small>')}
+      ${panel('Orders with no payment found', grid(['Order', 'Shop', 'To pay'], none.sort((a, b) => b.order_no - a.order_no).slice(0, 300).map(r => [`${r.order_no}<small> ${shortDate(sgDay(r.at))}</small>`, esc(shortShop(r.merchant)), money(r.payShop)]), 'None.'))}</div>`;
+  } else {
+    const people = sumBy(ok.filter(r => r.customer), r => r.customer, () => 1), back = people.filter(p => p[1] > 1);
+    const day = r => new Date(r.at).toLocaleDateString('en-SG', { timeZone: 'Asia/Singapore', weekday: 'long' }), count = () => 1;
+    const week = Object.fromEntries(sumBy(ok, day, count)), hour = r => +new Date(r.at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Singapore' }).slice(0, 2);
+    const slots = [['Before 11am', 0, 11], ['11am to 2pm', 11, 14], ['2pm to 5pm', 14, 17], ['5pm to 9pm', 17, 21], ['After 9pm', 21, 24]];
+    body = `<div class="grid">${panel('Do customers come back?', donut([['Ordered again', sum(back, p => p[1])], ['Ordered once', people.length - back.length]], v => v + ' orders') + `<small>${back.length} of ${people.length} customers ordered more than once.</small>`)}
+      ${panel('Delivery or pick-up', donut(sumBy(ok, r => r.type, count), v => v + ' orders'))}
+      ${panel('Busiest days', hbars(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(d => [d, week[d] || 0]), String))}
+      ${panel('When they order', hbars(slots.map(([n, a, b]) => [n, ok.filter(r => hour(r) >= a && hour(r) < b).length]), String))}
+      ${panel('Cancelled orders by shop', hbars(sumBy(rows.filter(r => !r.ok), r => r.merchant, count).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => [shortShop(k), v]), String) || '<small>None.</small>')}</div>`;
+  }
+  return head + body + (tab === 'over' ? `<div class="grid">${upload}${check}</div><small>The Hyperzod export lists completed and cancelled orders only. Mark finished orders as completed in Hyperzod, or they are missing here.</small>` : '');
+};
+function healthCsv() {
+  const { all } = healthData();
+  const rows = [['Order', 'Date', 'Shop', 'Status', 'Type', 'Food S$', 'Commission', 'Cost price', 'Delivery charged', 'Lalamove', 'Card fee', 'Made or lost', 'To pay shop', 'Payment'],
+    ...all.sort((a, b) => a.order_no - b.order_no).map(r => [r.order_no, sgDay(r.at), r.merchant, r.status, r.type, r.subtotal, r.food, r.cost_price, r.delivery_fee + r.surcharges, r.trip ?? '', r.card_fee ?? '', r.ok ? r.made ?? 'no delivery cost' : '', r.ok ? r.payShop : '', r.ok ? { paid: 'Found', lump: 'Lump sum', none: 'Not found' }[r.paid?.how] : ''])];
+  download('saku-orders.csv', '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
+}
+$.addEventListener('click', async ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  try {
+    if (d.ht) { view.ht = d.ht; return draw(); }
+    if (d.shop !== undefined) { view.ht = 'orders'; view.hs = d.shop; view.ho = 'all'; draw(); return window.scrollTo(0, 0); }
+    if (d.health === 'pick') return document.getElementById('hfiles').click();
+    if (d.health === 'cancel') { healthFound = null; return draw(); }
+    if (d.health === 'csv') return healthCsv();
+    if (d.health === 'save') {
+      b.disabled = true; b.textContent = 'Saving…';
+      await saveHealth();
+      view.hnote = `Saved ${healthFound.changed.length} order(s) and ${healthFound.trips.length} trip(s).`;
+      healthFound = null; return load();
+    }
+  } catch (err) { alert('That did not save: ' + err.message); load(); }
+});
+$.addEventListener('change', async ev => {
+  const el = ev.target; if (el.id !== 'hfiles' || !el.files.length) return;
+  document.getElementById('hnote').textContent = 'Reading… this can take a few seconds.';
+  try { healthFound = await readHealth([...el.files]); view.hnote = ''; } catch (err) { healthFound = null; view.hnote = 'Not read. ' + err.message; }
+  draw();
 });
 
 // Offer to install: Android gives a button, iPhone can only be told where to tap.
