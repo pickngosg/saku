@@ -44,6 +44,14 @@ main#app{display:block;min-height:100vh}
 .amt{font-weight:700;text-align:right;white-space:nowrap;font-size:17px}.amt small{font-weight:500}
 .links{display:flex;gap:6px;justify-content:flex-end;margin-top:6px}
 .warn{background:#FBEBC4;border:1px solid var(--gold);border-radius:14px;padding:12px 16px}
+.alerts{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:4px 16px 2px;margin:0 0 14px}
+.alerts h2{font-family:inherit;font-size:13px;font-weight:700;color:var(--soft);display:flex;justify-content:space-between;align-items:center;margin:0;padding:10px 0 6px}
+.alerts h2 span{background:#F6E7BF;color:#6B4A06;border-radius:20px;padding:3px 9px}
+.al{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none}
+.al i{width:9px;height:9px;border-radius:50%;background:#C9870C;flex:none}.al.urgent i{background:var(--red)}
+.al span{flex:1;min-width:0}.al b{display:block;font-size:15px;line-height:1.3}.al small{color:var(--soft);font-size:13px}
+.al em{font-style:normal;font-weight:700;white-space:nowrap}.al.urgent em{color:var(--red)}
+.al u{width:7px;height:7px;border-top:2px solid var(--soft);border-right:2px solid var(--soft);transform:rotate(45deg);flex:none}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:4px;min-width:0;text-align:left}
 .tile .ic{margin-bottom:6px}.tile small{color:var(--soft);font-size:14px}
@@ -142,7 +150,7 @@ button.link{background:none;border:0;padding:0;color:inherit;text-decoration:und
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-30.9';
+const VERSION = '2026-12-30.10';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -167,6 +175,47 @@ async function auth(type, body) {
 async function freshPass() {
   if (Date.now() > session.until) await auth('refresh_token', { refresh_token: session.refresh });
 }
+// Two-step sign-in: after the password, a 6-digit code from an authenticator app.
+let factors = [];
+async function authCall(method, path, body) {
+  await freshPass();
+  const r = await fetch(URL_ + '/auth/v1/' + path, { method, headers: { apikey: KEY, Authorization: 'Bearer ' + session.access, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.msg || j.error_description || 'Not accepted'), { auth: r.status === 401 });
+  return j;
+}
+const passLevel = () => { try { return JSON.parse(atob(session.access.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).aal; } catch (e) { return ''; } };
+async function checkCode(id, code) {
+  const c = await authCall('POST', `factors/${id}/challenge`, {});
+  const j = await authCall('POST', `factors/${id}/verify`, { challenge_id: c.id, code });
+  keep({ access: j.access_token, refresh: j.refresh_token, until: Date.now() + (j.expires_in - 60) * 1000 });
+}
+const CODE_BOX = '<input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code" required>';
+function codeScreen(id, message) {
+  $.className = 'login';
+  $.innerHTML = `<div class="brand"><b>Saku</b><span>One more step</span></div><div class="signbox"><h1>Enter your code</h1>${message ? `<div class="warn">${esc(message)}</div>` : ''}
+  <p>Open your authenticator app and type the 6-digit code for Saku.</p><form>${CODE_BOX}<button>Continue</button></form><button class="light" id="back">Back to sign in</button></div>`;
+  $.querySelector('#back').onclick = () => signIn();
+  $.querySelector('form').onsubmit = async ev => {
+    ev.preventDefault();
+    try { await checkCode(id, document.getElementById('code').value.trim()); load(); }
+    catch (err) { codeScreen(id, err.message); }
+  };
+}
+const twoStepCard = () => card('Two-step sign-in', factors.length
+  ? '<div style="padding:8px 0 14px"><b>On.</b> Saku asks for a code from your authenticator app when you sign in.<br><button class="light" data-mfa="off">Turn off</button></div>'
+  : '<div style="padding:8px 0 14px" id="mfa-box"><b>Off.</b> Add a 6-digit code on top of your password. You need an authenticator app, such as Google Authenticator.<br><button data-mfa="on">Turn on</button></div>', '');
+async function twoStepStart() {
+  const me_ = await authCall('GET', 'user');
+  for (const x of (me_.factors || []).filter(x => x.status !== 'verified')) await authCall('DELETE', 'factors/' + x.id);
+  const j = await authCall('POST', 'factors', { factor_type: 'totp', friendly_name: 'Saku', issuer: 'Saku' });
+  const q = j.totp.qr_code, src = q.startsWith('data:') ? q : 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(q);
+  const box = document.getElementById('mfa-box');
+  box.innerHTML = `<p><b>1.</b> Add Saku to your authenticator app.</p><p>On a computer, scan this with your phone:</p><img alt="QR code for your authenticator app" width="190" height="190" style="background:#fff;border-radius:12px" src="${esc(src)}">
+    <p>On your phone, <a href="${esc(j.totp.uri)}">tap here to open the authenticator app</a>, or type in this setup key:</p><p style="word-break:break-all;font-weight:700">${esc(j.totp.secret)}</p>
+    <p><b>Keep that key somewhere safe.</b> It gets you back in if you lose this phone.</p><p><b>2.</b> Type the 6-digit code the app shows.</p><form id="mfa-form" data-id="${esc(j.id)}">${CODE_BOX}<button>Turn on two-step sign-in</button></form>`;
+}
+
 // Receipt photos live in a private folder that only your login can open.
 async function photo(method, path, body) {
   await freshPass();
@@ -237,6 +286,8 @@ const page = () => { const p = location.hash.slice(1); return p === 'more' || pa
 async function load() {
   if (!session) return signIn();
   try {
+    factors = ((await authCall('GET', 'user')).factors || []).filter(x => x.status === 'verified');
+    if (factors.length && passLevel() !== 'aal2') return codeScreen(factors[0].id);
     let role = await api('rpc/my_role', { method: 'POST', body: '{}' }).catch(() => null);
     const v8 = role !== null;                       // false until update_8.sql is run
     if (!v8) role = (await api('rpc/is_owner', { method: 'POST', body: '{}' })) ? 'owner' : 'none';
@@ -841,7 +892,7 @@ Object.assign(SCREENS, {
       `<form id="rel" style="padding:8px 0 14px"><label>Add a name<input id="r-name" maxlength="30" pattern="[^:]+" required></label><button>Add name</button></form>`, '') : '<div class="warn">Run update_9.sql to add family names to "Who is this?".</div>') + SCREENS.account();
   },
   account() {
-    return card('Change my password', `<form id="pw" style="padding:8px 0 14px"><label>New password (at least 10 characters)<input id="new-pw" type="password" minlength="10" autocomplete="new-password" required></label><button>Change password</button></form>`, '');
+    return twoStepCard() + card('Change my password', `<form id="pw" style="padding:8px 0 14px"><label>New password (at least 10 characters)<input id="new-pw" type="password" minlength="10" autocomplete="new-password" required></label><button>Change password</button></form>`, '');
   }
 });
 
@@ -851,6 +902,13 @@ $.addEventListener('click', async ev => {
   const d = b.dataset;
   try {
     if (b.id === 'addbill') return addBill();
+    if (d.mfa === 'on') { b.disabled = true; return await twoStepStart(); }
+    if (d.mfa === 'off') {
+      if (!confirm('Turn off two-step sign-in? Your password alone will open Saku.')) return;
+      for (const x of factors) await authCall('DELETE', 'factors/' + x.id);
+      await auth('refresh_token', { refresh_token: session.refresh });
+      return load();
+    }
     if (d.move) { const [id, to] = d.move.split(':'); b.disabled = true; await api('expenses?id=eq.' + +id, { method: 'PATCH', body: JSON.stringify({ bucket: to }) }); return load(); }
     if (d.billpaid) {
       const x = db.bills.find(x => String(x.id) === d.billpaid);
@@ -879,6 +937,14 @@ $.addEventListener('change', async ev => {
   catch (err) { note.textContent = 'Not read: ' + err.message + '.'; ev.target.value = ''; }
 });
 $.addEventListener('submit', async ev => {
+  if (ev.target.id !== 'mfa-form') return;
+  ev.preventDefault();
+  try {
+    await checkCode(ev.target.dataset.id, document.getElementById('code').value.trim());
+    alert('Two-step sign-in is on.'); document.activeElement.blur(); load();
+  } catch (err) { alert('That code did not work: ' + err.message); }
+});
+$.addEventListener('submit', async ev => {
   if (!['fam', 'pw', 'rel'].includes(ev.target.id)) return;
   ev.preventDefault();
   try {
@@ -902,17 +968,24 @@ function draw() {
   // open the menu group of the page you are on; after that, leave your choice alone
   if (p !== view.shown) { view.shown = p; view.menu = GROUPS.find(g => g.items.includes(p))?.key || ''; }
   $.className = '';
-  const warnings = (isOwner() ? ['business', 'personal', ...(db.capture_status.some(x => x.mailbox === 'supershuttle') ? ['supershuttle'] : [])] : []).map(box => {
+  const alerts = [];
+  const alert_ = (t, sub, href, tone = 'soon', amt = '') => alerts.push({ t, sub, href, tone, amt });
+  (isOwner() ? ['business', 'personal', ...(db.capture_status.some(x => x.mailbox === 'supershuttle') ? ['supershuttle'] : [])] : []).forEach(box => {
     const s = db.capture_status.find(x => x.mailbox === box);
     const label = { business: 'orderpickngo', personal: 'monsterbaby84', supershuttle: 'sgsupershuttle' }[box];
-    if (!s || Date.now() - new Date(s.last_run) > 20 * 60000) return `Capture has stopped for ${label}.`;
-    return s.unreadable > 0 ? `${s.unreadable} email(s) in ${label} could not be read.` : '';
-  }).filter(Boolean);
-  if (isOwner() && p === 'home') billsDue().forEach(([k, [label]]) => warnings.push(`${AXS_NAMES[k]}: ${label}. See Bills & renewals.`));
+    if (!s || Date.now() - new Date(s.last_run) > 20 * 60000) alert_('Capture has stopped', label, '', 'urgent');
+    else if (s.unreadable > 0) alert_(`${s.unreadable} email(s) could not be read`, label, '');
+  });
   const sp = isOwner() && p === 'home' && latestBill();
-  if (sp && sp.balance > 0 && sp.due && sp.due <= sgDay(Date.now() + 14 * 86400000)) warnings.push(`SP water bill: ${money(+sp.balance)} due ${shortDate(sp.due)}. See Utilities.`);
-  if (waiting().length) warnings.push(`${waiting().length} expense(s) waiting to be sent. See Spending.`);
-  if (isOwner() && db.v11 && (p === 'home' || p === 'spend')) warnings.push(...budgetList(f).filter(b => b.share >= 0.8).map(budgetWarning));
+  if (sp && sp.balance > 0 && sp.due && sp.due <= sgDay(Date.now() + 14 * 86400000)) alert_('SP water bill', 'Due ' + shortDate(sp.due), '#utilities', sp.due <= sgDay(Date.now() + 3 * 86400000) ? 'urgent' : 'soon', money(+sp.balance));
+  if (isOwner() && p === 'home') {
+    const by = {};
+    billsDue().forEach(([k, [label]]) => (by[label] = by[label] || []).push(AXS_NAMES[k]));
+    Object.entries(by).forEach(([label, names]) => alert_(label, names.join(' \u00b7 '), '#axs'));
+  }
+  if (waiting().length) alert_(`${waiting().length} expense(s) waiting to be sent`, 'They go when you are online', '#spend');
+  if (isOwner() && db.v11 && (p === 'home' || p === 'spend')) budgetList(f).filter(b => b.share >= 0.8).forEach(b => alert_(budgetWarning(b), '', '#budgets', b.share >= 1 ? 'urgent' : 'soon'));
+  alerts.sort((a, b) => (b.tone === 'urgent') - (a.tone === 'urgent'));
   const badge = { bills: db.bills.filter(b => !b.done && b.due_date <= sgDay(Date.now())).length, pay: new Set(f.due.map(o => f.shop(o.merchant_id))).size, who: f.unknown.length };
   const link = (id, label, ic, cls, on) => `<a href="#${id}" class="${cls}" ${on ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span>${badge[id] ? `<span class="badge">${badge[id]}</span>` : ''}</a>`;
   $.innerHTML = `<nav class="nav"><div class="logo">Saku</div>
@@ -926,7 +999,13 @@ function draw() {
     : pages().map(([id, long, short, ic]) => link(id, `<span class="wide-only">${long}</span><span class="phone-only">${short}</span>`, ic, short ? '' : 'wide-only', p === id)).join('')}
     ${link('more', isOwner() ? 'More' : '<span class="wide-only">My account</span><span class="phone-only">More</span>', 'more', isOwner() ? 'phone-only' : '', p === 'more' || !pages().find(x => x[0] === p)?.[2])}
     <div class="navfoot"><button class="light" id="out">Sign out</button><span>Version ${VERSION}</span></div></nav>
-    <div class="page">${warnings.map(w => `<div class="warn">${esc(w)}</div>`).join('')}${p === 'spend' ? waitingCard() : ''}${SCREENS[p](f)}</div>`;
+    <div class="page">${p === 'spend' ? waitingCard() : ''}${SCREENS[p](f)}</div>`;
+  if (alerts.length) {
+    const row = a => `<${a.href ? `a href="${a.href}"` : 'div'} class="al ${a.tone}"><i></i><span><b>${esc(a.t)}</b>${a.sub ? `<small>${esc(a.sub)}</small>` : ''}</span>${a.amt ? `<em>${a.amt}</em>` : ''}${a.href ? '<u></u>' : ''}</${a.href ? 'a' : 'div'}>`;
+    const box = `<section class="alerts" aria-label="Needs your attention"><h2>Needs your attention<span>${alerts.length}</span></h2>${alerts.map(row).join('')}</section>`;
+    const head = $.querySelector('.page > .head');
+    head ? head.insertAdjacentHTML('afterend', box) : $.querySelector('.page').insertAdjacentHTML('afterbegin', box);
+  }
 }
 window.addEventListener('hashchange', () => { document.getElementById('tip').hidden = true; draw(); window.scrollTo(0, 0); });
 
