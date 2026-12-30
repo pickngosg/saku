@@ -142,7 +142,7 @@ button.link{background:none;border:0;padding:0;color:inherit;text-decoration:und
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-30.6';
+const VERSION = '2026-12-30.7';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -201,7 +201,7 @@ let db = null, unpaid = [], added = [];
 const GROUPS = [
   { key: 'food', name: 'Pick & Go SG', icon: 'orders', items: ['health', 'pay', 'orders', 'deliveries', 'who'] },
   { key: 'shuttle', name: 'Super Shuttle', icon: 'bike', items: ['trips'], single: true },
-  { key: 'money', name: 'My money', icon: 'spend', items: ['spend', 'budgets', 'bills', 'utilities', 'household', 'travel'] },
+  { key: 'money', name: 'My money', icon: 'spend', items: ['spend', 'budgets', 'bills', 'utilities', 'axs', 'household', 'travel'] },
   { key: 'books', name: 'Accounts', icon: 'file', items: ['bank', 'statements', 'reports', 'biz'] },
   { key: 'setup', name: 'Settings', icon: 'who', items: ['family', 'backup'] }];
 document.addEventListener('click', ev => {
@@ -228,9 +228,9 @@ const ICON = {
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 const ALL_PAGES = [['home', 'Dashboard', 'Home', 'home'], ['pay', 'Pay merchants', 'Pay', 'pay'], ['orders', 'Orders', 'Orders', 'orders'], ['spend', 'Spending', 'Spending', 'spend'],
   ['health', 'Business health', '', 'earn'], ['bank', 'Bank', '', 'file'], ['trips', 'Bookings', '', 'biz'], ['reports', 'Reports', '', 'earn'], ['deliveries', 'Deliveries', '', 'bike'], ['biz', 'Businesses', '', 'biz'], ['who', 'Who is this?', '', 'who'], ['backup', 'Backup', '', 'backup'],
-  ['budgets', 'Budgets', '', 'earn'], ['travel', 'Travel', '', 'spend'], ['household', 'Household', '', 'home'], ['bills', 'Bills', '', 'bill'], ['utilities', 'Utilities (SP)', '', 'bill'], ['statements', 'Statements', '', 'file'], ['family', 'Family', '', 'who']];
+  ['budgets', 'Budgets', '', 'earn'], ['travel', 'Travel', '', 'spend'], ['household', 'Household', '', 'home'], ['bills', 'Bills', '', 'bill'], ['utilities', 'Utilities (SP)', '', 'bill'], ['axs', 'Bills & renewals', '', 'bill'], ['statements', 'Statements', '', 'file'], ['family', 'Family', '', 'who']];
 // Family members get a smaller menu: their own spending and the household list.
-const pages = () => isOwner() ? ['home', 'health', 'pay', 'orders', 'spend', 'budgets', 'travel', 'bank', 'trips', 'reports', 'household', 'bills', 'utilities', 'deliveries', 'biz', 'who', 'statements', 'family', 'backup'].map(id => ALL_PAGES.find(p => p[0] === id))
+const pages = () => isOwner() ? ['home', 'health', 'pay', 'orders', 'spend', 'budgets', 'travel', 'bank', 'trips', 'reports', 'household', 'bills', 'utilities', 'axs', 'deliveries', 'biz', 'who', 'statements', 'family', 'backup'].map(id => ALL_PAGES.find(p => p[0] === id))
   : [['spend', 'My spending', 'Mine', 'spend'], ['travel', 'Travel', 'Travel', 'spend'], ['household', 'Household', 'Home', 'home']];
 const page = () => { const p = location.hash.slice(1); return p === 'more' || pages().some(x => x[0] === p) ? p : pages()[0][0]; };
 
@@ -246,15 +246,16 @@ async function load() {
     const v11 = await api('travel?select=id&limit=1').then(() => true, () => false);            // false until update_11.sql is run
     const v12 = owner && await api('sales?select=order_no&limit=1').then(() => true, () => false);   // false until update_12.sql is run
     const v13 = owner && await api('utilities?select=id&limit=1').then(() => true, () => false);   // false until update_13.sql is run
+    const v14 = owner && await api('axs_items?select=id&limit=1').then(() => true, () => false);   // false until update_14.sql is run
     if (v11) await sendWaiting();                                                               // anything added without internet
-    const names = owner ? Object.keys(TABLES).filter(t => (v8 || !['bills', 'family_members', 'push_subs'].includes(t)) && (v10 || !NEW_TABLES.includes(t)) && (v11 || !TABLES_11.includes(t)) && (v12 || t !== 'sales') && (v13 || t !== 'utilities')) : ['expenses', ...(v11 ? ['travel'] : [])];
+    const names = owner ? Object.keys(TABLES).filter(t => (v8 || !['bills', 'family_members', 'push_subs'].includes(t)) && (v10 || !NEW_TABLES.includes(t)) && (v11 || !TABLES_11.includes(t)) && (v12 || t !== 'sales') && (v13 || t !== 'utilities') && (v14 || !['axs_items', 'bill_settings'].includes(t))) : ['expenses', ...(v11 ? ['travel'] : [])];
     const lists = await Promise.all(names.map(everything));
-    const d = { merchants: [], orders: [], payments: [], payees: [], deliveries: [], expenses: [], capture_status: [], bills: [], family_members: [], push_subs: [], household: [], bank_lines: [], bank_rules: [], bookings: [], budgets: [], travel: [], sales: [], utilities: [], role, v8, v10, v11, v12 };
+    const d = { merchants: [], orders: [], payments: [], payees: [], deliveries: [], expenses: [], capture_status: [], bills: [], family_members: [], push_subs: [], household: [], bank_lines: [], bank_rules: [], bookings: [], budgets: [], travel: [], sales: [], utilities: [], axs_items: [], bill_settings: [], role, v8, v10, v11, v12 };
     names.forEach((n, i) => d[n] = lists[i]);
     if (v8) d.household = await api('rpc/household_items', { method: 'POST', body: '{}' });
     d.relatives = owner ? await api('relatives?select=name&order=name').catch(() => null) : null;
     d.hasPaidBy = await api('expenses?select=paid_by&limit=1').then(() => true, () => false);
-    d.v13 = v13;
+    d.v13 = v13; d.v14 = v14;
     db = d;
     store('saku-me', { uid: myId(), role, v8, v11, hasPaidBy: d.hasPaidBy, travel: d.travel });
     unpaid = d.orders.filter(o => !o.paid_at);
@@ -280,8 +281,11 @@ function figures() {
   const cost = {};
   db.deliveries.forEach(x => { if (x.order_no) cost[x.order_no] = (cost[x.order_no] || 0) + Number(x.price); });
   // every amount that left your pocket, apart from paying shops for orders
+  // Lalamove trips loaded from the file are the detail of the EASYVAN payments,
+  // so for those months the payments are left out. Never counted twice.
+  const tripMonths = new Set(db.deliveries.filter(x => !String(x.lalamove_id).startsWith('LM-')).map(x => sgDay(x.at).slice(0, 7)));
   const spending = [
-    ...db.expenses.map(x => ({ day: sgDay(x.at), at: x.at, who: x.vendor, amount: +x.amount, type: x.category || 'Not set', bucket: x.bucket, by: x.paid_by || '', x })),
+    ...db.expenses.filter(x => !(/^EASYVAN/i.test(x.vendor) && tripMonths.has(sgDay(x.at).slice(0, 7)))).map(x => ({ day: sgDay(x.at), at: x.at, who: x.vendor, amount: +x.amount, type: x.category || 'Not set', bucket: x.bucket, by: x.paid_by || '', x })),
     ...db.deliveries.map(x => ({ day: sgDay(x.at), at: x.at, who: 'Lalamove' + (x.pickup && x.pickup !== 'N/A' ? ' from ' + x.pickup : ''), amount: +x.price, type: 'Delivery', bucket: 'pickngo', by: '', order: x.order_no })),
     ...db.payments.filter(p => SPEND_KINDS.includes(p.kind) || p.kind.startsWith('family:')).map(p => ({ day: sgDay(p.paid_at), at: p.paid_at, who: p.payee + (p.kind.startsWith('family:') ? ' (' + p.kind.slice(7) + ')' : ''), amount: +p.amount,
       type: p.kind.startsWith('family:') ? 'Family' : p.kind === 'driver' ? 'Delivery' : p.kind === 'supershuttle' ? 'Transport' : 'Bank payment',
@@ -384,6 +388,56 @@ function businessBoard(since) {
     ${shared ? `<small>Shared company costs, not counted against any one business: ${money(shared)}</small>` : ''}${table}`;
 }
 
+// ---------- Bills & renewals (from AXS receipts) ----------
+const AXS_NAMES = { HDB: 'HDB', M1: 'M1', IRAS: 'IRAS', SP: 'SP Services', LTA: 'Road tax (Super Shuttle)', Other: 'Other' };
+// status of one bill: [label, needs attention?]
+function billStatus(payee) {
+  const today = sgDay(Date.now()), rows = db.axs_items.filter(x => x.payee === payee);
+  if (payee === 'LTA') {
+    const v = rows.map(x => x.valid_to).filter(Boolean).sort().pop();
+    if (!v) return ['No expiry date seen', false];
+    const soon = v <= sgDay(Date.now() + 30 * 86400000);
+    return [(v < today ? 'Expired ' : 'Expires ') + shortDate(v) + ' ' + v.slice(0, 4), soon];
+  }
+  if (rows.some(x => x.at.slice(0, 7) === today.slice(0, 7))) return ['Paid this month', false];
+  if (payee === 'SP') return ['Amount due is under Utilities', false];
+  if (payee === 'Other') return ['No reminder for these', false];
+  const day = (db.bill_settings.find(s => s.payee === payee) || {}).due_day;
+  if (!day) return ['No reminder set', false];
+  const due = today.slice(0, 8) + String(day).padStart(2, '0');
+  if (today > due) return ['No AXS payment seen this month', true];
+  return ['Due ' + shortDate(due), due <= sgDay(Date.now() + 3 * 86400000)];
+}
+// bills that need you now (nothing until receipts have been brought in)
+const billsDue = () => db.axs_items.length ? ['HDB', 'M1', 'IRAS', 'LTA'].map(p => [p, billStatus(p)]).filter(x => x[1][1]) : [];
+function axsScreen() {
+  if (!db.v14) return title('Bills & renewals') + '<div class="warn">Run update_14.sql in Supabase first, then press Refresh.</div>';
+  if (!db.axs_items.length) return title('Bills & renewals') + '<div class="warn">No receipts yet. In monsterbaby84 Apps Script, choose bringInBills and press Run, then press Refresh here.</div>';
+  const today = sgDay(Date.now());
+  return title('Bills & renewals') + '<div class="grid">' + Object.keys(AXS_NAMES).map(p => {
+    const rows = db.axs_items.filter(x => x.payee === p).sort((a, b) => b.at.localeCompare(a.at));
+    if (!rows.length) return '';
+    const months = {};
+    rows.forEach(x => months[x.at.slice(0, 7)] = (months[x.at.slice(0, 7)] || 0) + +x.amount);
+    const [label, hot] = billStatus(p), day = (db.bill_settings.find(s => s.payee === p) || {}).due_day;
+    const pick = ['HDB', 'M1', 'IRAS'].includes(p) ? `<label><small>Remind me if not paid by day</small><select data-due="${p}"><option value="">No reminder</option>${Array.from({ length: 28 }, (_, i) => `<option${day === i + 1 ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>` : '';
+    const stat = (k, v) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
+    return card(AXS_NAMES[p], `<p><b class="${hot ? 'neg' : ''}">${label}</b></p>` + stat('Last paid', `${money(+rows[0].amount)} on ${shortDate(rows[0].at)}`) +
+      stat('This month', money(months[today.slice(0, 7)] || 0)) + stat(today.slice(0, 4) + ' so far', money(sum(rows.filter(x => x.at.startsWith(today.slice(0, 4))), x => +x.amount))) +
+      monthBars(Object.keys(months).sort().slice(-12).map(m => [m, months[m]]), v => '$' + Math.round(v)) + pick);
+  }).join('') + '</div><small>From your AXS receipts. They show what you paid, not what you still owe. Bills paid another way are not seen here.</small>';
+}
+document.addEventListener('change', async e => {
+  const p = e.target.dataset && e.target.dataset.due;
+  if (!p) return;
+  const row = { payee: p, due_day: e.target.value ? +e.target.value : null };
+  try {
+    await api('bill_settings?on_conflict=payee', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify([row]) });
+    db.bill_settings = db.bill_settings.filter(s => s.payee !== p).concat(row);
+    draw();
+  } catch (x) { alert('Could not save: ' + x.message); }
+});
+
 // ---------- Utilities (SP): top-ups, water used and what is owed ----------
 const latestBill = () => db.utilities.filter(u => u.kind === 'bill' && u.balance !== null).sort((a, b) => b.at.localeCompare(a.at))[0];
 const spMonth = m => new Date(m + '-15T12:00:00+08:00').toLocaleDateString('en-SG', { month: 'short', year: '2-digit' });
@@ -453,6 +507,7 @@ document.addEventListener('change', async ev => {
 
 const SCREENS = {
   utilities: () => utilitiesScreen(),
+  axs: () => axsScreen(),
   home(f) {
     const t = totals(f, from(view.period));
     const two = since => db.orders.filter(o => sgDay(o.placed_at) >= since).map(o => ({ day: sgDay(o.placed_at), amount: +o.earned }));
@@ -735,7 +790,7 @@ async function readPdfs(files) {
     if (pay(r)) { const k = r.at.slice(0, 10) + '|' + r.amount.toFixed(2); if (!ids.has(r.ref) && paid[k] > 0) { paid[k]--; skipped++; continue; } if (!ids.has(r.ref)) payments.push({ ref: r.ref, payee: r.name, amount: r.amount, at: r.at, mobile: r.mobile }); else skipped++; continue; }
     const id = 'pl-' + r.ref.slice(3), k = r.at.slice(0, 10) + '|' + r.amount.toFixed(2);
     if (ids.has(id) || have[k] > 0) { if (have[k] > 0) have[k]--; skipped++; continue; }
-    expenses.push({ source_id: id, at: r.at, vendor: r.name, amount: r.amount, category: r.category, bucket: 'personal' });
+    expenses.push({ source_id: id, at: r.at, vendor: r.name, amount: r.amount, category: r.category, bucket: /EASYVAN/i.test(r.name) ? 'pickngo' : 'personal' });
   }
   return { payments, expenses, skipped };
 }
@@ -849,6 +904,7 @@ function draw() {
     if (!s || Date.now() - new Date(s.last_run) > 20 * 60000) return `Capture has stopped for ${label}.`;
     return s.unreadable > 0 ? `${s.unreadable} email(s) in ${label} could not be read.` : '';
   }).filter(Boolean);
+  if (isOwner() && p === 'home') billsDue().forEach(([k, [label]]) => warnings.push(`${AXS_NAMES[k]}: ${label}. See Bills & renewals.`));
   const sp = isOwner() && p === 'home' && latestBill();
   if (sp && sp.balance > 0 && sp.due && sp.due <= sgDay(Date.now() + 14 * 86400000)) warnings.push(`SP water bill: ${money(+sp.balance)} due ${shortDate(sp.due)}. See Utilities.`);
   if (waiting().length) warnings.push(`${waiting().length} expense(s) waiting to be sent. See Spending.`);
@@ -901,7 +957,7 @@ document.addEventListener('pointerdown', showTip);
 
 // ---------- Backup: a copy of your records, saved to this computer or phone ----------
 // Each list is named with the column used to read it in a steady order.
-const TABLES = { merchants: 'id', orders: 'order_no', payments: 'ref', payees: 'payee', deliveries: 'lalamove_id', expenses: 'id', capture_status: 'mailbox', bills: 'id', family_members: 'user_id', push_subs: 'endpoint', bank_lines: 'id', bank_rules: 'party', bookings: 'id', budgets: 'name', travel: 'id', sales: 'order_no', utilities: 'id' };
+const TABLES = { axs_items: 'id', bill_settings: 'payee', merchants: 'id', orders: 'order_no', payments: 'ref', payees: 'payee', deliveries: 'lalamove_id', expenses: 'id', capture_status: 'mailbox', bills: 'id', family_members: 'user_id', push_subs: 'endpoint', bank_lines: 'id', bank_rules: 'party', bookings: 'id', budgets: 'name', travel: 'id', sales: 'order_no', utilities: 'id' };
 // The database hands out at most 1000 rows at a time, so keep asking until nothing is left.
 async function everything(table) {
   const all = [];
@@ -942,7 +998,7 @@ async function backup(kind, button) {
   button.disabled = true; button.textContent = 'Preparing…';
   try {
     const d = {};
-    for (const t of Object.keys(TABLES)) if (t !== 'push_subs' && (db.v8 || !['bills', 'family_members'].includes(t)) && (db.v10 || !NEW_TABLES.includes(t)) && (db.v11 || !TABLES_11.includes(t)) && (db.v12 || t !== 'sales') && (db.v13 || t !== 'utilities')) d[t] = await everything(t);
+    for (const t of Object.keys(TABLES)) if (t !== 'push_subs' && (db.v8 || !['bills', 'family_members'].includes(t)) && (db.v10 || !NEW_TABLES.includes(t)) && (db.v11 || !TABLES_11.includes(t)) && (db.v12 || t !== 'sales') && (db.v14 || !['axs_items', 'bill_settings'].includes(t)) && (db.v13 || t !== 'utilities')) d[t] = await everything(t);
     const day = sgDay(Date.now());
     if (kind === 'excel') download(`saku-records-${day}.csv`, excelCopy(d), 'text/csv;charset=utf-8');
     else {
