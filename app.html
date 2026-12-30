@@ -63,6 +63,16 @@ a.tile{text-decoration:none;color:inherit}.neg{color:var(--red)!important}
 .tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button{padding:0 14px;background:#EAE3D3;color:var(--green);min-height:40px}
 .tabs button[aria-pressed=true]{background:var(--green);color:var(--cream)}
 .filters{display:grid;grid-template-columns:1fr 1fr;gap:10px}.filters input{grid-column:1/-1}
+/* colours: one for each meaning, one for each business */
+.bz-pickngo{--b:#2563C9}.bz-supershuttle{--b:#7B3FBF}.bz-pantrychef{--b:#C2378A}.bz-company{--b:#6B6B73}
+.card[class*=bz-]{border-top:7px solid var(--b)}.card[class*=bz-] h2,table.rev th[class*=bz-]{color:var(--b)}table.rev th[class*=bz-]{border-bottom:4px solid var(--b)}
+.row.k-in b,.card.biz b.big{color:#007C7C}.row.k-out b{color:#B35C00}
+.row.k-up,.row.k-down{border-radius:12px;padding-left:10px;padding-right:10px}.row.k-up{background:#DDF1E2}.row.k-up b,.row.k-up span{color:#136C2E}.row.k-down{background:#FBE0DD}.row.k-down b,.row.k-down span,.row.k-down .neg{color:#B3201C!important}
+.tile.k-up{border-left:7px solid #1B8A3A}.tile.k-up b{color:#136C2E}.tile.k-up .ic{background:#DDF1E2;color:#136C2E}
+.tile.k-down{border-left:7px solid #C62828}.tile.k-down .ic{background:#FBE0DD;color:#B3201C}
+.tile.k-in{border-left:7px solid #008C8C}.tile.k-in b{color:#007C7C}.tile.k-in .ic{background:#D9F0F0;color:#007C7C}
+.tile.k-out{border-left:7px solid #D9730D}.tile.k-out b{color:#B35C00}.tile.k-out .ic{background:#FCEBD7;color:#B35C00}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--soft)}.legend span{display:flex;align-items:center;gap:6px}.legend i{width:12px;height:12px;border-radius:3px}
 /* charts */
 .cols{display:flex;align-items:flex-end;gap:2px;height:190px;border-bottom:1px solid #C9BFA8;margin-top:28px}
 .cols>div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;position:relative}
@@ -150,7 +160,7 @@ button.link{background:none;border:0;padding:0;color:inherit;text-decoration:und
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-30.11';
+const VERSION = '2026-12-30.12';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -367,35 +377,42 @@ function totals(f, since) {
 
 // ---------- Building blocks ----------
 const card = (title, rows, empty, extra = '') => `<div class="card ${extra}"><h2>${title}</h2>${rows || `<div class="row"><small>${empty}</small></div>`}</div>`;
-const line = (ic, title, notes, amount, under = '') => `<div class="row"><div class="ic">${icon(ic)}</div><div class="lead"><b>${title}</b>${notes.filter(Boolean).map(n => `<small>${n}</small>`).join('')}</div><div class="amt">${amount}${under}</div></div>`;
+const line = (ic, title, notes, amount, under = '', tint = '') => `<div class="row"><div class="ic"${tint ? ` style="color:${tint};background:${tint}1F"` : ''}>${icon(ic)}</div><div class="lead"><b>${title}</b>${notes.filter(Boolean).map(n => `<small>${n}</small>`).join('')}</div><div class="amt">${amount}${under}</div></div>`;
 const tile = (ic, label, value, note = '', cls = '', href = '') => `<${href ? `a href="#${href}"` : 'div'} class="tile ${cls}"><div class="ic">${icon(ic)}</div><small>${label}</small><b class="${value.startsWith('-') ? 'neg' : ''}">${value}</b>${note ? `<small>${note}</small>` : ''}</${href ? 'a' : 'div'}>`;
 const tabs = (key, list) => `<div class="tabs">${list.map(([v, t]) => `<button data-tab="${key}:${v}" aria-pressed="${view[key] === v}">${t}</button>`).join('')}</div>`;
 const title = (name, acts = '') => `<div class="head"><h1>${name}</h1><div class="acts">${acts}<button class="light" id="refresh">Refresh</button></div></div>`;
 const addButton = () => `<button id="add">${icon('plus')} Add expense</button>`;
 
+const COL = { in: '#008C8C', out: '#D9730D', up: '#1B8A3A', down: '#C62828', count: '#54708F' };
+const WHO_COL = { personal: '#8D5B2D', household: '#7A7300', pickngo: '#2563C9', supershuttle: '#7B3FBF', pantrychef: '#C2378A', company: '#6B6B73' };
+const TYPE_COL = { Food: '#D9730D', Groceries: '#1B8A3A', Transport: '#2563C9', Bills: '#C62828', Delivery: '#54708F', Shopping: '#C2378A', Health: '#7B3FBF', 'Not set': '#9A958A', Other: '#6B6B73' };
+const SPARE = ['#8D5B2D', '#7A7300', '#54708F', '#A0307A', '#3F7D5B', '#B04A2F'];
+const typeColour = k => TYPE_COL[k] || SPARE[[...String(k)].reduce((a, c) => a + c.charCodeAt(0), 0) % SPARE.length];
+const whoColour = label => WHO_COL[Object.keys(BUCKETS).find(k => BUCKETS[k] === label)] || COL.count;
+const legend = list => `<div class="legend">${list.map(([t, c]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>`;
 // Upright bars, one per day. Tap or point at a bar to see the amount.
-function dayChart(name, rows) {
+function dayChart(name, rows, colour) {
   const days = Array.from({ length: 14 }, (_, i) => sgDay(Date.now() - (13 - i) * 86400000));
   const by = Object.fromEntries(days.map(k => [k, 0]));
   rows.forEach(r => { if (r.day in by) by[r.day] += r.amount; });
   const top = Math.max(...Object.values(by), 0);
   return `<div class="card"><h2>${name}</h2>
-    <div class="cols">${days.map(k => `<div data-tip="${shortDate(k)}: ${money(by[k])}">${top && by[k] === top ? `<em>${money(top)}</em>` : ''}<i style="height:${top ? Math.max(0, by[k]) / top * 85 : 0}%"></i></div>`).join('')}</div>
+    <div class="cols">${days.map(k => `<div data-tip="${shortDate(k)}: ${money(by[k])}">${top && by[k] === top ? `<em>${money(top)}</em>` : ''}<i style="background:${colour};height:${top ? Math.max(0, by[k]) / top * 85 : 0}%"></i></div>`).join('')}</div>
     <div class="axis">${days.map((k, i) => `<span>${i % 3 === 1 ? shortDate(k) : ''}</span>`).join('')}</div>
     <details><summary>Show as a list</summary><table>${days.filter(k => by[k]).reverse().map(k => `<tr><td>${shortDate(k)}</td><td>${money(by[k])}</td></tr>`).join('') || '<tr><td>Nothing in the last 14 days</td></tr>'}</table></details></div>`;
 }
 // Sideways bars, biggest first.
-function sideChart(name, pairs, empty) {
+function sideChart(name, pairs, empty, colour) {
   const list = Object.entries(pairs).sort((a, b) => b[1] - a[1]);
   const top = list.length ? list[0][1] : 0;
-  return `<div class="card"><h2>${name}</h2>${list.map(([k, v]) => `<div class="hbar" data-tip="${esc(k)}: ${money(v)}"><div><span>${esc(k)}</span><b>${money(v)}</b></div><i style="width:${top > 0 ? Math.max(0, v) / top * 100 : 0}%"></i></div>`).join('') || `<div class="row"><small>${empty}</small></div>`}</div>`;
+  return `<div class="card"><h2>${name}</h2>${list.map(([k, v]) => `<div class="hbar" data-tip="${esc(k)}: ${money(v)}"><div><span>${esc(k)}</span><b>${money(v)}</b></div><i style="background:${typeof colour === 'function' ? colour(k) : colour};width:${top > 0 ? Math.max(0, v) / top * 100 : 0}%"></i></div>`).join('') || `<div class="row"><small>${empty}</small></div>`}</div>`;
 }
 const group = (rows, key, val) => rows.reduce((a, r) => (a[key(r)] = (a[key(r)] || 0) + Number(val(r)), a), {});
 
 const spendLine = s => line(s.type === 'Delivery' ? 'bike' : 'spend', esc(s.who),
   [[shortDate(s.day), BUCKETS[s.bucket] || s.bucket, s.type !== 'Not set' && s.type, PAID_BY[s.by], s.x?.currency && inMoney(s.x.foreign_amount, s.x.currency)].filter(Boolean).map(esc).join(' · '),
     s.order ? 'Order ' + s.order : ''], money(s.amount),
-  s.x ? `<div class="links">${s.x.receipt_path ? `<button class="light" data-see="${s.x.id}">Receipt</button>` : ''}${['personal', 'household'].includes(s.x.bucket) ? `<button class="light" data-move="${s.x.id}:${s.x.bucket === 'personal' ? 'household' : 'personal'}">${s.x.bucket === 'personal' ? 'To household' : 'To personal'}</button>` : ''}${!s.x.source_id ? `<button class="light" data-del="${s.x.id}">Delete</button>` : ''}</div>` : '');
+  s.x ? `<div class="links">${s.x.receipt_path ? `<button class="light" data-see="${s.x.id}">Receipt</button>` : ''}${['personal', 'household'].includes(s.x.bucket) ? `<button class="light" data-move="${s.x.id}:${s.x.bucket === 'personal' ? 'household' : 'personal'}">${s.x.bucket === 'personal' ? 'To household' : 'To personal'}</button>` : ''}${!s.x.source_id ? `<button class="light" data-del="${s.x.id}">Delete</button>` : ''}</div>` : '', WHO_COL[s.bucket]);
 
 // one line per shop, with its PayNow number and a Mark paid button
 function payRows(f, list) {
@@ -426,17 +443,18 @@ function businessBoard(since) {
   const orders = db.orders.filter(o => sgDay(o.placed_at) >= since);
   const trips = b => db.bookings.filter(x => !x.cancelled && x.business === b && sgDay(x.job_at) >= since && sgDay(x.job_at) <= sgDay(Date.now()));
   const coming = b => db.bookings.filter(x => !x.cancelled && x.business === b && sgDay(x.job_at) > sgDay(Date.now()));
-  const row = (k, v) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
-  const panel = (b, extra) => `<div class="card biz"><h2>${BIZ[b]}</h2><small>Revenue</small><b class="big">${money(by[b].sale)}</b>
-    ${row('Costs paid', money(costs(by[b])))}${row(by[b].profit < 0 ? 'Short by' : 'Left over', `<span class="${by[b].profit < 0 ? 'neg' : ''}">${money(Math.abs(by[b].profit))}</span>`)}${extra}</div>`;
+  const row = (k, v, c) => `<div class="row ${c}"><span>${k}</span><b>${v}</b></div>`;
+  const panel = (b, extra) => `<div class="card biz bz-${b}"><h2>${BIZ[b]}</h2><small>Revenue</small><b class="big">${money(by[b].sale)}</b>
+    ${row('Costs paid', money(costs(by[b])), 'k-out')}${row(by[b].profit < 0 ? 'Short by' : 'Left over', `<span class="${by[b].profit < 0 ? 'neg' : ''}">${money(Math.abs(by[b].profit))}</span>`, by[b].profit < 0 ? 'k-down' : 'k-up')}${extra}</div>`;
   const names = ['pickngo', 'supershuttle', 'pantrychef'], total = names.reduce((a, b) => a + by[b].sale, 0);
   const shared = costs(by.company);
   const last = [...new Set(db.bank_lines.map(l => sgDay(l.at).slice(0, 7)))].sort().reverse().slice(0, 6);
-  const table = `<div class="card scroll"><h2>Revenue by month</h2><table class="rev"><tr><th>Month</th>${names.map(b => `<th>${BIZ[b]}</th>`).join('')}<th>Total</th></tr>${last.map(m => {
+  const table = `<div class="card scroll"><h2>Revenue by month</h2><table class="rev"><tr><th>Month</th>${names.map(b => `<th class="bz-${b}">${BIZ[b]}</th>`).join('')}<th>Total</th></tr>${last.map(m => {
     const t = books(db.bank_lines.filter(l => sgDay(l.at).startsWith(m)));
     return `<tr><td>${monthName(m)}</td>${names.map(b => `<td>${money(t[b].sale)}</td>`).join('')}<td><b>${money(names.reduce((a, b) => a + t[b].sale, 0))}</b></td></tr>`; }).join('')}</table></div>`;
   const waiting = lines.filter(l => !l.kind).length;
   return `<div class="head2"><h2>Your businesses · revenue ${money(total)}</h2><small>From your bank statement, up to ${shortDate(upTo)}${upTo < sgDay(Date.now() - 86400000) ? ' · <a href="#bank">add a newer one</a>' : ''}${waiting ? ` · <a href="#bank">${waiting} line(s) need your answer</a>` : ''}</small></div>
+    ${legend([['Money in', COL.in], ['Costs', COL.out], ['Profit', COL.up], ['Loss or short', COL.down]])}
     <div class="bizrow">${panel('pickngo', `<small>${orders.length} order(s) in Saku: customers ordered ${money(sum(orders, o => o.grand_total))}, your commission ${money(sum(orders, o => o.earned))}</small>`)}
     ${panel('supershuttle', `<small>${trips('supershuttle').length} booked trip(s) worth ${money(sum(trips('supershuttle'), x => x.price))} · ${coming('supershuttle').length} coming, worth ${money(sum(coming('supershuttle'), x => x.price))}</small>`)}
     ${panel('pantrychef', by.pantrychef.sale ? '' : '<small>No money received in this period.</small>')}</div>
@@ -497,11 +515,11 @@ document.addEventListener('change', async e => {
 const latestBill = () => db.utilities.filter(u => u.kind === 'bill' && u.balance !== null).sort((a, b) => b.at.localeCompare(a.at))[0];
 const spMonth = m => new Date(m + '-15T12:00:00+08:00').toLocaleDateString('en-SG', { month: 'short', year: '2-digit' });
 // one simple bar chart: rows of [month, value]
-function monthBars(rows, show) {
+function monthBars(rows, show, colour = COL.out) {
   const top = Math.max(1, ...rows.map(r => r[1]));
   return `<div style="display:flex;gap:6px;flex-direction:row-reverse;align-items:flex-end;height:180px;padding:8px 0;overflow-x:auto">${rows.slice().reverse().map(([m, v]) =>
     `<div style="flex:1;min-width:34px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:11px" title="${spMonth(m)}: ${show(v)}">
-      <span>${show(v)}</span><div style="height:${Math.round(v / top * 70)}%;background:var(--mid);border-radius:4px 4px 0 0"></div><span>${spMonth(m)}</span></div>`).join('')}</div>`;
+      <span>${show(v)}</span><div style="height:${Math.round(v / top * 70)}%;background:${colour};border-radius:4px 4px 0 0"></div><span>${spMonth(m)}</span></div>`).join('')}</div>`;
 }
 function utilitiesScreen() {
   if (!db.v13) return title('Utilities (SP)') + '<div class="warn">Run update_13.sql in Supabase first, then press Refresh.</div>';
@@ -522,7 +540,7 @@ function utilitiesScreen() {
       stat('Water payments this month', money(water[thisMonth] || 0), `${year} on bills so far: ${money(inYear(water))}`) +
       stat('Latest water used', last ? last[1] + ' Cu M' : 'None on file', last ? spMonth(last[0]) : '')) +
     card('Electricity top-ups by month', Object.keys(tops).length ? monthBars(Object.keys(tops).sort().slice(-12).map(m => [m, tops[m]]), v => '$' + Math.round(v)) : '<p>Nothing yet.</p>') +
-    card('Water used by month (Cu M)', usage.length ? monthBars(usage, v => v) : '<p>Nothing yet.</p>') +
+    card('Water used by month (Cu M)', usage.length ? monthBars(usage, v => v, COL.count) : '<p>Nothing yet.</p>') +
     card('Latest top-ups', u.filter(x => x.kind === 'topup').sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8).map(x => stat(shortDate(x.at), money(+x.amount), esc(x.method || ''))).join('') || '<p>Nothing yet.</p>') +
     card('Add past records', `<p><small>Choose the file utilities.csv. Safe to choose it again: nothing is counted twice. These figures stay on this page and are not added to Spending, so bank records are not counted twice.</small></p>
       <input type="file" id="spfile" accept=".csv" hidden><div class="acts"><button data-sp="pick">Choose file</button></div>`);
@@ -570,13 +588,13 @@ const SCREENS = {
       tabs('period', [['today', 'Today'], ['week', '7 days'], ['month', 'This month'], ['all', 'All']]) + businessBoard(from(view.period)) +
       `<div class="tiles">${tile('pay', 'To pay merchants now', money(sum(f.due, o => o.payout)),
         [f.later.length && money(sum(f.later, o => o.payout)) + ' in pre-orders', f.waiting.length && money(sum(f.waiting, o => o.payout)) + ' open with Rojak'].filter(Boolean).join(' · '), 'hero', 'pay')}
-      ${tile('earn', 'Commission you keep', money(t.earned), `${t.orders.length} order(s), food sales ${money(t.sales)}`, '', 'orders')}
-      ${tile('bike', 'Delivery gain or loss', money(t.gain), t.matched.length ? `${t.matched.length} order(s) with a cost` : 'No delivery costs matched yet', '', 'deliveries')}
-      ${tile('spend', 'Spent', money(t.spent), `${t.spend.length} item(s)`, '', 'spend')}</div>
+      ${tile('earn', 'Commission you keep', money(t.earned), `${t.orders.length} order(s), food sales ${money(t.sales)}`, 'k-up', 'orders')}
+      ${tile('bike', 'Delivery gain or loss', money(t.gain), t.matched.length ? `${t.matched.length} order(s) with a cost` : 'No delivery costs matched yet', t.gain < 0 ? 'k-down' : 'k-up', 'deliveries')}
+      ${tile('spend', 'Spent', money(t.spent), `${t.spend.length} item(s)`, 'k-out', 'spend')}</div>
       ${f.unknown.length ? `<div class="warn">${f.unknown.length} bank payment(s) not recognised. <a href="#who">Tell Saku who they are</a></div>` : ''}
-      <div class="grid">${dayChart('Spending, last 14 days', f.spending)}${dayChart('Commission, last 14 days', two(sgDay(Date.now() - 13 * 86400000)))}
-      ${sideChart('Where the money went', group(t.spend, x => x.type, x => x.amount), 'Nothing spent in this period.')}
-      ${sideChart('Commission by shop', group(t.orders, o => f.shop(o.merchant_id), o => o.earned), 'No orders in this period.')}
+      <div class="grid">${dayChart('Spending, last 14 days', f.spending, COL.out)}${dayChart('Commission, last 14 days', two(sgDay(Date.now() - 13 * 86400000)), COL.up)}
+      ${sideChart('Where the money went', group(t.spend, x => x.type, x => x.amount), 'Nothing spent in this period.', typeColour)}
+      ${sideChart('Commission by shop', group(t.orders, o => f.shop(o.merchant_id), o => o.earned), 'No orders in this period.', COL.up)}
       ${card('Who to pay', payRows(f, f.due), 'Nothing to pay now.')}
       ${card('Latest spending', f.spending.slice(0, 5).map(spendLine).join(''), 'Nothing recorded yet.')}</div>`;
   },
@@ -622,8 +640,8 @@ const SCREENS = {
     const q = view.find.trim().toLowerCase();
     const list = f.spending.filter(x => (!view.month || x.day.startsWith(view.month)) && (!view.bucket || x.bucket === view.bucket) &&
       (!view.by || x.by === view.by) && (!q || (x.who + ' ' + x.type).toLowerCase().includes(q)));
-    return `<div class="grid">${sideChart('By type', group(list, x => x.type, x => x.amount), 'Nothing found.')}
-      ${sideChart('By who it is for', group(list, x => BUCKETS[x.bucket] || x.bucket, x => x.amount), 'Nothing found.')}
+    return `<div class="grid">${sideChart('By type', group(list, x => x.type, x => x.amount), 'Nothing found.', typeColour)}
+      ${sideChart('By who it is for', group(list, x => BUCKETS[x.bucket] || x.bucket, x => x.amount), 'Nothing found.', whoColour)}
       ${card(`${list.length} item(s) · ${money(sum(list, x => x.amount))}`, list.slice(0, 200).map(spendLine).join(''), 'Nothing found.', 'full')}</div>`;
   },
   biz(f) {
@@ -863,8 +881,8 @@ Object.assign(SCREENS, {
     const rows = db.household.slice().sort((a, b) => b.at.localeCompare(a.at));
     const month = sgDay(Date.now()).slice(0, 7), now = rows.filter(r => sgDay(r.at).startsWith(month));
     return title('Household', addButton()) + (db.v8 ? '' : notReady()) + `<div class="tiles">${tile('home', 'Spent on the home this month', money(sum(now, r => r.amount)), now.length + ' item(s)', 'hero')}</div>
-      <div class="grid">${sideChart('Who paid this month', group(now, r => r.who, r => r.amount), 'Nothing yet this month.')}
-      ${sideChart('What it was, this month', group(now, r => r.category || 'Not set', r => r.amount), 'Nothing yet this month.')}
+      <div class="grid">${sideChart('Who paid this month', group(now, r => r.who, r => r.amount), 'Nothing yet this month.', typeColour)}
+      ${sideChart('What it was, this month', group(now, r => r.category || 'Not set', r => r.amount), 'Nothing yet this month.', typeColour)}
       ${card('Latest', rows.slice(0, 100).map(r => line('spend', esc(r.vendor), [esc([shortDate(sgDay(r.at)), r.who, r.category].filter(Boolean).join(' · '))], money(+r.amount))).join(''), 'Add an expense and choose Household under "Who is it for".', 'full')}</div>`;
   },
   bills() {
@@ -1551,16 +1569,18 @@ SCREENS.reports = f => {
   if (!db.v10) return notReady10('Reports');
   const m = month3(), p = pickngoBooks(f, m), lines = db.bank_lines.filter(l => sgDay(l.at).startsWith(m)), by = books(lines, cashCosts(m)), owed = owedLists(f);
   const days = [...new Set([...db.orders.map(o => sgDay(o.placed_at))].filter(d => d.startsWith(m)))].sort().reverse();
+  const kind = (k, v, c) => `<div class="row ${c}"><span>${k}</span><b>${v}</b></div>`;
+  const result = (k, v) => kind(k, money(v), v < 0 ? 'k-down' : 'k-up');
   const trips = biz => db.bookings.filter(b => !b.cancelled && b.business === biz && sgDay(b.job_at).startsWith(m));
-  const other = biz => { const t = by[biz], j = trips(biz); return card(BIZ[biz], parts(t).map(([k, v]) => stat(k, money(v))).join('') + (parts(t).length ? stat('<b>Money left over (bank)</b>', money(t.profit)) : '') +
-    (j.length ? stat(`Profit on ${j.length} booked trip(s)`, money(sum(j, profitOf))) : ''), 'Nothing this month.'); };
+  const other = biz => { const t = by[biz], j = trips(biz); return card(BIZ[biz], parts(t).map(([k, v]) => kind(k, money(v), v < 0 ? 'k-out' : 'k-in')).join('') + (parts(t).length ? result('<b>Money left over (bank)</b>', t.profit) : '') +
+    (j.length ? result(`Profit on ${j.length} booked trip(s)`, sum(j, profitOf)) : ''), 'Nothing this month.', `bz-${biz}`); };
   const pays = shopPayments(f, m), waiting = lines.filter(l => !l.kind);
   const list = rows => rows.map(([k, v]) => stat(esc(k), money(v))).join('') + (rows.length ? stat('<b>Total</b>', money(sum(rows, r => r[1]))) : '');
   return title('Reports', monthBox() + '<button data-report="download">Download</button>') +
     (waiting.length ? `<div class="warn">${waiting.length} bank line(s) this month still need your answer, so these figures are not complete. <a href="#bank">Answer them</a></div>` : '') + `<div class="grid">
-    ${card('Pick &amp; Go SG profit', stat(`Commission (${p.orders} orders)`, money(p.earned)) + stat('Delivery gain or loss', money(p.delivery)) + stat('Other costs and refunds', money(-p.other)) + stat('<b>Profit</b>', money(p.profit)) +
-      (p.unmatched ? `<div class="row"><small>${p.unmatched} delivery order(s) have no delivery cost yet, so delivery is not complete.</small></div>` : ''), '')}
-    ${card('Pick &amp; Go SG by day', days.map(d => { const x = pickngoBooks(f, d); return line('orders', shortDate(d), [`${x.orders} order(s) · commission ${money(x.earned)} · delivery ${money(x.delivery)}`], money(x.profit)); }).join(''), 'No orders in Saku for this month.')}
+    ${card('Pick &amp; Go SG profit', kind(`Commission (${p.orders} orders)`, money(p.earned), 'k-in') + kind('Delivery gain or loss', money(p.delivery), p.delivery < 0 ? 'k-out' : 'k-in') + kind('Other costs and refunds', money(-p.other), 'k-out') + result('<b>Profit</b>', p.profit) +
+      (p.unmatched ? `<div class="row"><small>${p.unmatched} delivery order(s) have no delivery cost yet, so delivery is not complete.</small></div>` : ''), '', 'bz-pickngo')}
+    ${card('Pick &amp; Go SG by day', days.map(d => { const x = pickngoBooks(f, d); return line('orders', shortDate(d), [`${x.orders} order(s) · commission ${money(x.earned)} · delivery ${money(x.delivery)}`], `<span class="${x.profit < 0 ? 'neg' : ''}" style="color:${x.profit < 0 ? COL.down : COL.up}">${money(x.profit)}</span>`, `<small>${x.profit < 0 ? 'Loss' : 'Profit'}</small>`, x.profit < 0 ? COL.down : COL.up); }).join(''), 'No orders in Saku for this month.', 'bz-pickngo')}
     ${other('supershuttle')}${other('pantrychef')}${other('company')}
     ${card('Money owed to you', list(owed.toYou), 'Nobody owes you.')}${card('Money you still owe', list(owed.byYou), 'You owe nothing.')}
     ${card('Payments to food shops', pays.map(x => line('pay', esc(x.shop || 'Shop payment') + (x.order ? ' · order ' + x.order : ''), [shortDate(x.day), esc(x.note)], money(x.paid))).join(''), 'No shop payments on the bank statement this month.', 'full')}</div>`;
@@ -1915,9 +1935,9 @@ async function saveHealth() {
     await api('deliveries?on_conflict=lalamove_id', { method: 'POST', headers: 'ignore', body: JSON.stringify(f.trips.slice(i, i + 200)) });
 }
 
-const TINTS = ['#14453D', '#C9870C', '#4E8F80', '#A33A2A', '#8A7F62', '#D9D0BC'];
-const hbars = (list, fmt = money) => { const top = Math.max(...list.map(x => Math.abs(x[1])), 1);
-  return list.map(([k, v]) => `<div class="hb"><span>${esc(k)}</span><i><u class="${v < 0 ? 'low' : ''}" style="width:${Math.max(1, Math.abs(v) / top * 100)}%"></u></i><b class="${v < 0 ? 'neg' : ''}">${fmt(v)}</b></div>`).join(''); };
+const TINTS = ['#2563C9', '#D9730D', '#1B8A3A', '#C2378A', '#7B3FBF', '#8A857A'];
+const hbars = (list, fmt = money, colour = v => v < 0 ? COL.down : COL.up) => { const top = Math.max(...list.map(x => Math.abs(x[1])), 1);
+  return list.map(([k, v]) => `<div class="hb"><span>${esc(k)}</span><i><u style="background:${colour(v)};width:${Math.max(1, Math.abs(v) / top * 100)}%"></u></i><b class="${v < 0 ? 'neg' : ''}">${fmt(v)}</b></div>`).join(''); };
 const donut = (list, fmt = money) => {
   const all = list.reduce((a, x) => a + Math.max(0, x[1]), 0) || 1; let at = 0;
   const stops = list.map((x, i) => { const from = at; at += Math.max(0, x[1]) / all * 100; return `${TINTS[i % 6]} ${from}% ${at}%`; }).join(',');
@@ -2052,10 +2072,10 @@ SCREENS.health = () => {
     const counts = Object.fromEntries(sumBy(all.filter(r => r.ok), r => sgDay(r.at).slice(0, 7), () => 1));
     const o = outlook(all), red = o ? o.flags.filter(f => f.colour === 'bad') : [];
     body = `${red.length ? `<div class="warn"><b>${red.length} red flag(s):</b> ${red.map(f => esc(f.name)).join(' · ')} <button class="link" data-ht="out">See flags and the next 12 months</button></div>` : ''}<div class="tiles">${tile('earn', 'You made', money(t.made), 'after delivery, discounts and card fees', 'hero')}${tile('orders', 'Completed orders', String(t.orders), `${t.cancelled} cancelled`)}
-      ${tile('spend', 'Food sold', money(t.food), `average ${money(t.orders ? t.food / t.orders : 0)} an order`)}${tile('bike', 'Delivery gain or loss', money(t.charged - t.trips), `${t.matched} matched, ${t.unmatched} without a cost`)}</div>
+      ${tile('spend', 'Food sold', money(t.food), `average ${money(t.orders ? t.food / t.orders : 0)} an order`, 'k-in')}${tile('bike', 'Delivery gain or loss', money(t.charged - t.trips), `${t.matched} matched, ${t.unmatched} without a cost`, t.charged < t.trips ? 'k-down' : 'k-up')}</div>
       <div class="grid">${panel('Do this next', `<ol class="tips">${nextSteps(rows, shops, t).map(x => `<li>${x}</li>`).join('')}</ol>`, 'full')}
       ${panel('What you made, by month', hbars(months.map(([m, v]) => [monthName(m).replace(/ 20\d\d/, '') + ` · ${counts[m]} orders`, v])))}
-      ${panel('Where it went', hbars([['Commission on food', t.commission], ['Evertop loan repayment', -t.repaid], ['Delivery charged', t.charged], ['Lalamove', -t.trips], ['Card fees', -t.fees], ['Discounts', -t.discounts]]) + `<small>The two delivery lines count the ${t.matched} deliveries matched to a Lalamove trip; ${t.unmatched} have no trip. Card fees cover every order.</small>`)}</div>`;
+      ${panel('Where it went', hbars([['Commission on food', t.commission], ['Evertop loan repayment', -t.repaid], ['Delivery charged', t.charged], ['Lalamove', -t.trips], ['Card fees', -t.fees], ['Discounts', -t.discounts]], money, v => v < 0 ? COL.out : COL.in) + `<small>The two delivery lines count the ${t.matched} deliveries matched to a Lalamove trip; ${t.unmatched} have no trip. Card fees cover every order.</small>`)}</div>`;
   } else if (tab === 'out') {
     body = outlookTab(all);
   } else if (tab === 'shops') {
@@ -2079,7 +2099,7 @@ SCREENS.health = () => {
     const shopsOwed = sumBy(none, r => r.merchant, r => r.payShop).sort((a, b) => b[1] - a[1]);
     body = `<div class="tiles">${tile('pay', 'Payment found', String(by('paid').length), money(sum(by('paid'), r => r.paid.amount)))}${tile('pay', 'Covered by lump sums', String(by('lump').length), money(sum(by('lump'), r => r.paid.amount)))}${tile('bill', 'No payment found', String(none.length), money(sum(none, r => r.payShop)), 'hero')}</div>
       <div class="warn">"No payment found" means Saku cannot see it in the bank and PayLah statements you uploaded. It may have been paid in cash or from another account, so check before paying again.</div>
-      <div class="grid">${panel('By shop', hbars(shopsOwed.slice(0, 12).map(([k, v]) => [shortShop(k), v])) || '<small>Every order has a payment.</small>')}
+      <div class="grid">${panel('By shop', hbars(shopsOwed.slice(0, 12).map(([k, v]) => [shortShop(k), v]), money, () => COL.out) || '<small>Every order has a payment.</small>')}
       ${panel('Orders with no payment found', grid(['Order', 'Shop', 'To pay'], none.sort((a, b) => b.order_no - a.order_no).slice(0, 300).map(r => [`${r.order_no}<small> ${shortDate(sgDay(r.at))}</small>`, esc(shortShop(r.merchant)), money(r.payShop)]), 'None.'))}</div>`;
   } else {
     const people = sumBy(ok.filter(r => r.customer), r => r.customer, () => 1), back = people.filter(p => p[1] > 1);
@@ -2088,9 +2108,9 @@ SCREENS.health = () => {
     const slots = [['Before 11am', 0, 11], ['11am to 2pm', 11, 14], ['2pm to 5pm', 14, 17], ['5pm to 9pm', 17, 21], ['After 9pm', 21, 24]];
     body = `<div class="grid">${panel('Do customers come back?', donut([['Ordered again', sum(back, p => p[1])], ['Ordered once', people.length - back.length]], v => v + ' orders') + `<small>${back.length} of ${people.length} customers ordered more than once.</small>`)}
       ${panel('Delivery or pick-up', donut(sumBy(ok, r => r.type, count), v => v + ' orders'))}
-      ${panel('Busiest days', hbars(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(d => [d, week[d] || 0]), String))}
-      ${panel('When they order', hbars(slots.map(([n, a, b]) => [n, ok.filter(r => hour(r) >= a && hour(r) < b).length]), String))}
-      ${panel('Cancelled orders by shop', hbars(sumBy(rows.filter(r => !r.ok), r => r.merchant, count).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => [shortShop(k), v]), String) || '<small>None.</small>')}</div>`;
+      ${panel('Busiest days', hbars(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(d => [d, week[d] || 0]), String, () => COL.count))}
+      ${panel('When they order', hbars(slots.map(([n, a, b]) => [n, ok.filter(r => hour(r) >= a && hour(r) < b).length]), String, () => COL.count))}
+      ${panel('Cancelled orders by shop', hbars(sumBy(rows.filter(r => !r.ok), r => r.merchant, count).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => [shortShop(k), v]), String, () => COL.down) || '<small>None.</small>')}</div>`;
   }
   return head + body + (tab === 'over' ? `<div class="grid">${upload}${check}</div><small>The Hyperzod export lists completed and cancelled orders only. Mark finished orders as completed in Hyperzod, or they are missing here.</small>` : '');
 };
