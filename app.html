@@ -142,7 +142,7 @@ button.link{background:none;border:0;padding:0;color:inherit;text-decoration:und
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-30.5';
+const VERSION = '2026-12-30.6';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -201,7 +201,7 @@ let db = null, unpaid = [], added = [];
 const GROUPS = [
   { key: 'food', name: 'Pick & Go SG', icon: 'orders', items: ['health', 'pay', 'orders', 'deliveries', 'who'] },
   { key: 'shuttle', name: 'Super Shuttle', icon: 'bike', items: ['trips'], single: true },
-  { key: 'money', name: 'My money', icon: 'spend', items: ['spend', 'budgets', 'bills', 'household', 'travel'] },
+  { key: 'money', name: 'My money', icon: 'spend', items: ['spend', 'budgets', 'bills', 'utilities', 'household', 'travel'] },
   { key: 'books', name: 'Accounts', icon: 'file', items: ['bank', 'statements', 'reports', 'biz'] },
   { key: 'setup', name: 'Settings', icon: 'who', items: ['family', 'backup'] }];
 document.addEventListener('click', ev => {
@@ -228,9 +228,9 @@ const ICON = {
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 const ALL_PAGES = [['home', 'Dashboard', 'Home', 'home'], ['pay', 'Pay merchants', 'Pay', 'pay'], ['orders', 'Orders', 'Orders', 'orders'], ['spend', 'Spending', 'Spending', 'spend'],
   ['health', 'Business health', '', 'earn'], ['bank', 'Bank', '', 'file'], ['trips', 'Bookings', '', 'biz'], ['reports', 'Reports', '', 'earn'], ['deliveries', 'Deliveries', '', 'bike'], ['biz', 'Businesses', '', 'biz'], ['who', 'Who is this?', '', 'who'], ['backup', 'Backup', '', 'backup'],
-  ['budgets', 'Budgets', '', 'earn'], ['travel', 'Travel', '', 'spend'], ['household', 'Household', '', 'home'], ['bills', 'Bills', '', 'bill'], ['statements', 'Statements', '', 'file'], ['family', 'Family', '', 'who']];
+  ['budgets', 'Budgets', '', 'earn'], ['travel', 'Travel', '', 'spend'], ['household', 'Household', '', 'home'], ['bills', 'Bills', '', 'bill'], ['utilities', 'Utilities (SP)', '', 'bill'], ['statements', 'Statements', '', 'file'], ['family', 'Family', '', 'who']];
 // Family members get a smaller menu: their own spending and the household list.
-const pages = () => isOwner() ? ['home', 'health', 'pay', 'orders', 'spend', 'budgets', 'travel', 'bank', 'trips', 'reports', 'household', 'bills', 'deliveries', 'biz', 'who', 'statements', 'family', 'backup'].map(id => ALL_PAGES.find(p => p[0] === id))
+const pages = () => isOwner() ? ['home', 'health', 'pay', 'orders', 'spend', 'budgets', 'travel', 'bank', 'trips', 'reports', 'household', 'bills', 'utilities', 'deliveries', 'biz', 'who', 'statements', 'family', 'backup'].map(id => ALL_PAGES.find(p => p[0] === id))
   : [['spend', 'My spending', 'Mine', 'spend'], ['travel', 'Travel', 'Travel', 'spend'], ['household', 'Household', 'Home', 'home']];
 const page = () => { const p = location.hash.slice(1); return p === 'more' || pages().some(x => x[0] === p) ? p : pages()[0][0]; };
 
@@ -245,14 +245,16 @@ async function load() {
     const v10 = owner && await api('bookings?select=id&limit=1').then(() => true, () => false);   // false until update_10.sql is run
     const v11 = await api('travel?select=id&limit=1').then(() => true, () => false);            // false until update_11.sql is run
     const v12 = owner && await api('sales?select=order_no&limit=1').then(() => true, () => false);   // false until update_12.sql is run
+    const v13 = owner && await api('utilities?select=id&limit=1').then(() => true, () => false);   // false until update_13.sql is run
     if (v11) await sendWaiting();                                                               // anything added without internet
-    const names = owner ? Object.keys(TABLES).filter(t => (v8 || !['bills', 'family_members', 'push_subs'].includes(t)) && (v10 || !NEW_TABLES.includes(t)) && (v11 || !TABLES_11.includes(t)) && (v12 || t !== 'sales')) : ['expenses', ...(v11 ? ['travel'] : [])];
+    const names = owner ? Object.keys(TABLES).filter(t => (v8 || !['bills', 'family_members', 'push_subs'].includes(t)) && (v10 || !NEW_TABLES.includes(t)) && (v11 || !TABLES_11.includes(t)) && (v12 || t !== 'sales') && (v13 || t !== 'utilities')) : ['expenses', ...(v11 ? ['travel'] : [])];
     const lists = await Promise.all(names.map(everything));
-    const d = { merchants: [], orders: [], payments: [], payees: [], deliveries: [], expenses: [], capture_status: [], bills: [], family_members: [], push_subs: [], household: [], bank_lines: [], bank_rules: [], bookings: [], budgets: [], travel: [], sales: [], role, v8, v10, v11, v12 };
+    const d = { merchants: [], orders: [], payments: [], payees: [], deliveries: [], expenses: [], capture_status: [], bills: [], family_members: [], push_subs: [], household: [], bank_lines: [], bank_rules: [], bookings: [], budgets: [], travel: [], sales: [], utilities: [], role, v8, v10, v11, v12 };
     names.forEach((n, i) => d[n] = lists[i]);
     if (v8) d.household = await api('rpc/household_items', { method: 'POST', body: '{}' });
     d.relatives = owner ? await api('relatives?select=name&order=name').catch(() => null) : null;
     d.hasPaidBy = await api('expenses?select=paid_by&limit=1').then(() => true, () => false);
+    d.v13 = v13;
     db = d;
     store('saku-me', { uid: myId(), role, v8, v11, hasPaidBy: d.hasPaidBy, travel: d.travel });
     unpaid = d.orders.filter(o => !o.paid_at);
@@ -382,7 +384,75 @@ function businessBoard(since) {
     ${shared ? `<small>Shared company costs, not counted against any one business: ${money(shared)}</small>` : ''}${table}`;
 }
 
+// ---------- Utilities (SP): top-ups, water used and what is owed ----------
+const latestBill = () => db.utilities.filter(u => u.kind === 'bill' && u.balance !== null).sort((a, b) => b.at.localeCompare(a.at))[0];
+const spMonth = m => new Date(m + '-15T12:00:00+08:00').toLocaleDateString('en-SG', { month: 'short', year: '2-digit' });
+// one simple bar chart: rows of [month, value]
+function monthBars(rows, show) {
+  const top = Math.max(1, ...rows.map(r => r[1]));
+  return `<div style="display:flex;gap:6px;flex-direction:row-reverse;align-items:flex-end;height:180px;padding:8px 0;overflow-x:auto">${rows.slice().reverse().map(([m, v]) =>
+    `<div style="flex:1;min-width:34px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:11px" title="${spMonth(m)}: ${show(v)}">
+      <span>${show(v)}</span><div style="height:${Math.round(v / top * 70)}%;background:var(--mid);border-radius:4px 4px 0 0"></div><span>${spMonth(m)}</span></div>`).join('')}</div>`;
+}
+function utilitiesScreen() {
+  if (!db.v13) return title('Utilities (SP)') + '<div class="warn">Run update_13.sql in Supabase first, then press Refresh.</div>';
+  const u = db.utilities, today = sgDay(Date.now()), thisMonth = today.slice(0, 7);
+  const byMonth = kind => u.filter(x => x.kind === kind).reduce((o, x) => (o[x.at.slice(0, 7)] = (o[x.at.slice(0, 7)] || 0) + Number(x.amount || 0), o), {});
+  const tops = byMonth('topup'), water = byMonth('waterpay');
+  const bills = u.filter(x => x.kind === 'bill').sort((a, b) => a.at.localeCompare(b.at));
+  const usage = bills.filter(b => b.water !== null).map(b => [b.at.slice(0, 7), +b.water]).slice(-14);
+  const owed = latestBill(), last = usage[usage.length - 1], year = today.slice(0, 4);
+  const newer = owed && bills.some(b => b.at > owed.at);
+  const inYear = o => sum(Object.keys(o).filter(m => m.startsWith(year)), m => o[m]);
+  const stat = (name, value, note) => `<div class="row"><div class="lead"><b>${name}</b><small>${note}</small></div><b>${value}</b></div>`;
+  return title('Utilities (SP)', '<button data-sp="bill">Enter bill amount</button>') +
+    (newer ? '<div class="warn">A newer SP bill is ready. Press "Enter bill amount" to add what it says you owe.</div>' : '') +
+    card('At a glance',
+      stat('Water bill to pay', owed ? money(+owed.balance) : 'None on file', owed ? `${spMonth(owed.at.slice(0, 7))} bill${owed.due ? ', due ' + shortDate(owed.due) : ''}` : '') +
+      stat('Electricity top-ups this month', money(tops[thisMonth] || 0), `${year} so far: ${money(inYear(tops))}`) +
+      stat('Water payments this month', money(water[thisMonth] || 0), `${year} on bills so far: ${money(inYear(water))}`) +
+      stat('Latest water used', last ? last[1] + ' Cu M' : 'None on file', last ? spMonth(last[0]) : '')) +
+    card('Electricity top-ups by month', Object.keys(tops).length ? monthBars(Object.keys(tops).sort().slice(-12).map(m => [m, tops[m]]), v => '$' + Math.round(v)) : '<p>Nothing yet.</p>') +
+    card('Water used by month (Cu M)', usage.length ? monthBars(usage, v => v) : '<p>Nothing yet.</p>') +
+    card('Latest top-ups', u.filter(x => x.kind === 'topup').sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8).map(x => stat(shortDate(x.at), money(+x.amount), esc(x.method || ''))).join('') || '<p>Nothing yet.</p>') +
+    card('Add past records', `<p><small>Choose the file utilities.csv. Safe to choose it again: nothing is counted twice. These figures stay on this page and are not added to Spending, so bank records are not counted twice.</small></p>
+      <input type="file" id="spfile" accept=".csv" hidden><div class="acts"><button data-sp="pick">Choose file</button></div>`);
+}
+const spSave = rows => api('utilities?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(rows) });
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-sp]'); if (!b) return;
+  if (b.dataset.sp === 'pick') return document.getElementById('spfile').click();
+  // starts on the newest bill that SP has announced
+  const month = db.utilities.filter(u => u.kind === 'bill').map(u => u.at.slice(0, 7)).sort().pop() || sgDay(Date.now()).slice(0, 7);
+  sheet.innerHTML = `<form><h1>SP bill</h1><label>Bill month<input id="s-month" type="month" value="${month}" required></label>
+    <label>Total amount payable (S$)<input id="s-total" type="number" step="0.01" inputmode="decimal" required></label>
+    <label>Payment due date<input id="s-due" type="date" required></label><div class="warn" id="s-err" hidden></div>
+    <div class="two"><button type="button" class="light" id="s-cancel">Cancel</button><button>Save</button></div></form>`;
+  const el = id => document.getElementById('s-' + id);
+  el('cancel').onclick = () => sheet.close();
+  sheet.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      // only these columns are sent, so the water figure already saved is kept
+      await spSave([{ id: 'bill-' + el('month').value, kind: 'bill', at: el('month').value + '-01', balance: +el('total').value, due: el('due').value }]);
+      sheet.close(); load();
+    } catch (err) { el('err').textContent = 'Not saved: ' + err.message; el('err').hidden = false; }
+  };
+  sheet.showModal();
+});
+document.addEventListener('change', async ev => {
+  if (ev.target.id !== 'spfile' || !ev.target.files[0]) return;
+  try {
+    const [head, ...lines] = (await ev.target.files[0].text()).trim().split(/\r?\n/);
+    if (head !== 'id,kind,at,amount,method,water,balance,due') throw new Error('This is not utilities.csv');
+    const keys = head.split(',');
+    await spSave(lines.map(l => Object.fromEntries(l.split(',').map((v, i) => [keys[i], v === '' ? null : v]))));
+    alert(lines.length + ' records saved.'); load();
+  } catch (err) { alert('That did not work: ' + err.message); }
+});
+
 const SCREENS = {
+  utilities: () => utilitiesScreen(),
   home(f) {
     const t = totals(f, from(view.period));
     const two = since => db.orders.filter(o => sgDay(o.placed_at) >= since).map(o => ({ day: sgDay(o.placed_at), amount: +o.earned }));
@@ -779,6 +849,8 @@ function draw() {
     if (!s || Date.now() - new Date(s.last_run) > 20 * 60000) return `Capture has stopped for ${label}.`;
     return s.unreadable > 0 ? `${s.unreadable} email(s) in ${label} could not be read.` : '';
   }).filter(Boolean);
+  const sp = isOwner() && p === 'home' && latestBill();
+  if (sp && sp.balance > 0 && sp.due && sp.due <= sgDay(Date.now() + 14 * 86400000)) warnings.push(`SP water bill: ${money(+sp.balance)} due ${shortDate(sp.due)}. See Utilities.`);
   if (waiting().length) warnings.push(`${waiting().length} expense(s) waiting to be sent. See Spending.`);
   if (isOwner() && db.v11 && (p === 'home' || p === 'spend')) warnings.push(...budgetList(f).filter(b => b.share >= 0.8).map(budgetWarning));
   const badge = { bills: db.bills.filter(b => !b.done && b.due_date <= sgDay(Date.now())).length, pay: new Set(f.due.map(o => f.shop(o.merchant_id))).size, who: f.unknown.length };
@@ -829,7 +901,7 @@ document.addEventListener('pointerdown', showTip);
 
 // ---------- Backup: a copy of your records, saved to this computer or phone ----------
 // Each list is named with the column used to read it in a steady order.
-const TABLES = { merchants: 'id', orders: 'order_no', payments: 'ref', payees: 'payee', deliveries: 'lalamove_id', expenses: 'id', capture_status: 'mailbox', bills: 'id', family_members: 'user_id', push_subs: 'endpoint', bank_lines: 'id', bank_rules: 'party', bookings: 'id', budgets: 'name', travel: 'id', sales: 'order_no' };
+const TABLES = { merchants: 'id', orders: 'order_no', payments: 'ref', payees: 'payee', deliveries: 'lalamove_id', expenses: 'id', capture_status: 'mailbox', bills: 'id', family_members: 'user_id', push_subs: 'endpoint', bank_lines: 'id', bank_rules: 'party', bookings: 'id', budgets: 'name', travel: 'id', sales: 'order_no', utilities: 'id' };
 // The database hands out at most 1000 rows at a time, so keep asking until nothing is left.
 async function everything(table) {
   const all = [];
@@ -870,7 +942,7 @@ async function backup(kind, button) {
   button.disabled = true; button.textContent = 'Preparing…';
   try {
     const d = {};
-    for (const t of Object.keys(TABLES)) if (t !== 'push_subs' && (db.v8 || !['bills', 'family_members'].includes(t)) && (db.v10 || !NEW_TABLES.includes(t)) && (db.v11 || !TABLES_11.includes(t)) && (db.v12 || t !== 'sales')) d[t] = await everything(t);
+    for (const t of Object.keys(TABLES)) if (t !== 'push_subs' && (db.v8 || !['bills', 'family_members'].includes(t)) && (db.v10 || !NEW_TABLES.includes(t)) && (db.v11 || !TABLES_11.includes(t)) && (db.v12 || t !== 'sales') && (db.v13 || t !== 'utilities')) d[t] = await everything(t);
     const day = sgDay(Date.now());
     if (kind === 'excel') download(`saku-records-${day}.csv`, excelCopy(d), 'text/csv;charset=utf-8');
     else {
