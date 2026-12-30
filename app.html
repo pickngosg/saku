@@ -124,6 +124,12 @@ button.link{background:none;border:0;padding:0;color:inherit;text-decoration:und
 .toast i{width:42px;height:42px;border-radius:50%;background:var(--green);display:grid;place-items:center;flex:none}.toast svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .toast div{flex:1;min-width:150px}.toast b{display:block}.toast small{display:block;color:var(--soft)}.toast .go{display:flex;gap:8px;flex:none;min-width:0;margin-left:auto}.toast button{white-space:nowrap}.toast .later{background:transparent;color:var(--ink);border:1px solid var(--line)}
 @media (min-width:900px){.toast{left:auto;right:28px;bottom:28px;width:460px}}
+.menu{display:flex;flex-direction:column;gap:4px}
+.nav .group{display:flex;align-items:center;gap:12px;width:100%;background:transparent;color:inherit;border:0;border-radius:14px;padding:12px 14px;font:700 17px Manrope,system-ui,sans-serif;text-align:left;cursor:pointer}
+.nav .group:hover{background:rgba(255,255,255,.08)}.nav .group .badge{margin-left:auto}
+.nav .chev{width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);margin-left:auto;flex:none;opacity:.7}.nav .group .badge+.chev{margin-left:0}.nav .group[aria-expanded=true] .chev{transform:rotate(45deg)}
+.nav .sub{display:flex;flex-direction:column;gap:2px;margin:0 0 6px 24px;padding-left:10px;border-left:1px solid rgba(255,255,255,.2)}.nav .sub a{font-size:15px;padding:9px 12px}.nav .sub .i{display:none}
+@media (max-width:899px){.nav .menu{display:none}}
 </style>
 </head>
 <body>
@@ -136,7 +142,7 @@ button.link{background:none;border:0;padding:0;color:inherit;text-decoration:und
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-30.4';
+const VERSION = '2026-12-30.5';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -191,6 +197,18 @@ function signIn(message) {
 
 // ---------- Everything the screens show ----------
 let db = null, unpaid = [], added = [];
+// The side menu, in a few groups instead of one long list.
+const GROUPS = [
+  { key: 'food', name: 'Pick & Go SG', icon: 'orders', items: ['health', 'pay', 'orders', 'deliveries', 'who'] },
+  { key: 'shuttle', name: 'Super Shuttle', icon: 'bike', items: ['trips'], single: true },
+  { key: 'money', name: 'My money', icon: 'spend', items: ['spend', 'budgets', 'bills', 'household', 'travel'] },
+  { key: 'books', name: 'Accounts', icon: 'file', items: ['bank', 'statements', 'reports', 'biz'] },
+  { key: 'setup', name: 'Settings', icon: 'who', items: ['family', 'backup'] }];
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-menu]'); if (!b) return;
+  view.menu = view.menu === b.dataset.menu ? '' : b.dataset.menu;
+  draw();
+});
 const NEW_TABLES = ['bank_lines', 'bank_rules', 'bookings'];
 const TABLES_11 = ['budgets', 'travel'];
 const view = { period: 'month', orders: 'all', month: null, bucket: '', by: '', find: '' };
@@ -462,7 +480,8 @@ const SCREENS = {
       <div class="row"><small id="last-backup">${lastBackup()}</small></div>`) + '<small>Keep these files private. Never upload them to GitHub.</small>';
   },
   more() {
-    return title('More') + (isOwner() ? card('Menu', pages().filter(p => !p[2]).map(p => `<a class="row" href="#${p[0]}" style="color:inherit;text-decoration:none"><div class="ic">${icon(p[3])}</div><div class="lead"><b>${p[1]}</b></div></a>`).join('')) : '') + SCREENS.account() +
+    const row = id => { const p = ALL_PAGES.find(x => x[0] === id); return `<a class="row" href="#${id}" style="color:inherit;text-decoration:none"><div class="ic">${icon(p[3])}</div><div class="lead"><b>${p[1]}</b></div></a>`; };
+    return title('More') + (isOwner() ? GROUPS.map(g => [g.name, g.items.filter(id => !ALL_PAGES.find(x => x[0] === id)[2])]).filter(g => g[1].length).map(([name, ids]) => card(name, ids.map(row).join(''))).join('') : '') + SCREENS.account() +
       `<button class="light" id="out">Sign out</button><small>Version ${VERSION}</small>`;
   }
 };
@@ -751,6 +770,8 @@ $.addEventListener('submit', async ev => {
 function draw() {
   if (!db) return;
   const f = figures(), p = page();
+  // open the menu group of the page you are on; after that, leave your choice alone
+  if (p !== view.shown) { view.shown = p; view.menu = GROUPS.find(g => g.items.includes(p))?.key || ''; }
   $.className = '';
   const warnings = (isOwner() ? ['business', 'personal', ...(db.capture_status.some(x => x.mailbox === 'supershuttle') ? ['supershuttle'] : [])] : []).map(box => {
     const s = db.capture_status.find(x => x.mailbox === box);
@@ -763,7 +784,14 @@ function draw() {
   const badge = { bills: db.bills.filter(b => !b.done && b.due_date <= sgDay(Date.now())).length, pay: new Set(f.due.map(o => f.shop(o.merchant_id))).size, who: f.unknown.length };
   const link = (id, label, ic, cls, on) => `<a href="#${id}" class="${cls}" ${on ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span>${badge[id] ? `<span class="badge">${badge[id]}</span>` : ''}</a>`;
   $.innerHTML = `<nav class="nav"><div class="logo">Saku</div>
-    ${pages().map(([id, long, short, ic]) => link(id, `<span class="wide-only">${long}</span><span class="phone-only">${short}</span>`, ic, short ? '' : 'wide-only', p === id)).join('')}
+    ${isOwner() ? `<div class="wide-only menu">${link('home', 'Dashboard', 'home', '', p === 'home')}${GROUPS.map(g => {
+      if (g.single) return link(g.items[0], g.name, g.icon, '', p === g.items[0]);
+      const open = view.menu === g.key, total = sum(g.items, id => badge[id] || 0);
+      return `<button class="group" data-menu="${g.key}" aria-expanded="${open}">${icon(g.icon)}<span>${g.name}</span>${!open && total ? `<span class="badge">${total}</span>` : ''}<span class="chev"></span></button>` +
+        (open ? `<div class="sub">${g.items.map(id => { const [, long, , ic] = ALL_PAGES.find(x => x[0] === id); return link(id, long, ic, '', p === id); }).join('')}</div>` : '');
+    }).join('')}</div>
+    ${pages().filter(x => x[2]).map(([id, , short, ic]) => link(id, short, ic, 'phone-only', p === id)).join('')}`
+    : pages().map(([id, long, short, ic]) => link(id, `<span class="wide-only">${long}</span><span class="phone-only">${short}</span>`, ic, short ? '' : 'wide-only', p === id)).join('')}
     ${link('more', isOwner() ? 'More' : '<span class="wide-only">My account</span><span class="phone-only">More</span>', 'more', isOwner() ? 'phone-only' : '', p === 'more' || !pages().find(x => x[0] === p)?.[2])}
     <div class="navfoot"><button class="light" id="out">Sign out</button><span>Version ${VERSION}</span></div></nav>
     <div class="page">${warnings.map(w => `<div class="warn">${esc(w)}</div>`).join('')}${p === 'spend' ? waitingCard() : ''}${SCREENS[p](f)}</div>`;
