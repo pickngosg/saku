@@ -142,7 +142,7 @@ button.link{background:none;border:0;padding:0;color:inherit;text-decoration:und
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-30.7';
+const VERSION = '2026-12-30.8';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -1863,6 +1863,86 @@ function nextSteps(rows, shops, t) {
   return tips.slice(0, 4);
 }
 
+// ---------- Red and green flags, and the next 12 months ----------
+// Everything here is worked out from your own orders, so it changes as new ones come in.
+// A month only counts when it is complete (or has reached the 25th), so a new month does not look like a crash.
+function outlook(all) {
+  const done_ = all.filter(r => r.ok), month = r => sgDay(r.at).slice(0, 7);
+  const latest = done_.map(r => sgDay(r.at)).sort().pop() || '';
+  const months = [...new Set(done_.map(month))].sort().filter(m => m < latest.slice(0, 7) || +latest.slice(8, 10) >= 25);
+  if (months.length < 8) return null;
+  const pick = list => done_.filter(r => list.includes(month(r)));
+  const now = pick(months.slice(-6)), before = pick(months.slice(-12, -6)), span = months.slice(-12, -6).length;
+  const all12 = pick(months.slice(-12));
+  const per = (rows, f, n) => rows.reduce((a, r) => a + (f(r) || 0), 0) / n;
+  const change = f => per(before, f, span) ? per(now, f, 6) / per(before, f, span) - 1 : 0;
+  const pct = v => `${Math.round(Math.abs(v) * 100)}%`, total = (rows, f) => rows.reduce((a, r) => a + (f(r) || 0), 0);
+  const made = total(all12, r => r.atLeast), food = total(all12, r => r.food), fees = total(all12, r => r.card_fee);
+  const flags = [], flag = (colour, name, text) => flags.push({ colour, name, text });
+
+  const orders = change(() => 1), earn = change(r => r.atLeast);
+  flag(orders < -0.1 ? 'bad' : orders > 0.05 ? 'good' : 'mid', 'Orders', `${per(now, () => 1, 6).toFixed(0)} a month in the last 6 months, ${orders < 0 ? 'down' : 'up'} ${pct(orders)} on the 6 before.`);
+  flag(earn < -0.1 ? 'bad' : earn > 0.05 ? 'good' : 'mid', 'What you make', `${money(per(now, r => r.atLeast, 6))} a month, ${earn < 0 ? 'down' : 'up'} ${pct(earn)}. This is before your running costs.`);
+
+  const evertop = total(all12.filter(r => /evertop/i.test(r.merchant)), r => r.atLeast);
+  if (made > 0 && evertop / made > 0.35) flag('bad', 'Too much rests on Evertop', `The two Evertop outlets are ${pct(evertop / made)} of what you make. Their 15% commission pays off what you owe them, so it is not cash in your pocket.`);
+
+  const shops = {};
+  all12.forEach(r => { shops[r.merchant] = (shops[r.merchant] || 0) + r.atLeast; });
+  const losers = Object.entries(shops).filter(x => x[1] < -20);
+  if (losers.length) flag('bad', 'Shops that cost you money', losers.map(([n, v]) => `${shortShop(n)}: ${money(-v)} lost in 12 months`).join('; ') + '.');
+
+  const trips = now.filter(r => r.type === 'Delivery' && r.trip !== undefined), gain = total(trips, r => r.delivery), lossy = trips.filter(r => r.delivery < 0).length;
+  if (trips.length) flag(gain < 0 ? 'bad' : lossy / trips.length > 0.25 ? 'mid' : 'good', 'Delivery pricing', `${gain >= 0 ? 'Ahead' : 'Behind'} by ${money(Math.abs(gain))} over 6 months, but ${lossy} of ${trips.length} deliveries cost more than you charged.`);
+
+  const commission = total(all12, r => r.food);
+  if (commission > 0) flag(fees / commission > 0.2 ? 'bad' : 'good', 'Card fees', `${money(fees)} in 12 months, ${pct(fees / commission)} of your commission.`);
+
+  const who = {};
+  done_.forEach(r => { if (r.customer) who[r.customer] = (who[r.customer] || 0) + 1; });
+  const counts = Object.values(who).sort((a, b) => b - a), repeat = counts.length ? counts.filter(n => n > 1).length / counts.length : 0;
+  if (counts.length) {
+    flag(repeat < 0.3 ? 'bad' : 'good', 'Customers coming back', `${pct(repeat)} have ordered more than once (${counts.filter(n => n > 1).length} of ${counts.length}).`);
+    const top = counts.slice(0, 10).reduce((a, n) => a + n, 0) / counts.reduce((a, n) => a + n, 0);
+    if (top < 0.25) flag('good', 'Not tied to a few buyers', `Your 10 most frequent customers are only ${pct(top)} of orders.`);
+  }
+  const cancel = all.filter(r => !r.ok && months.slice(-6).includes(month(r))).length, rate = cancel / (cancel + now.length || 1);
+  flag(rate > 0.1 ? 'bad' : rate > 0.05 ? 'mid' : 'good', 'Cancelled orders', `${pct(rate)} of orders in the last 6 months.`);
+  const basket = per(all12, r => r.subtotal, all12.length || 1);
+  if (basket >= 50) flag('good', 'Big orders', `An average order is ${money(basket)} of food.`);
+
+  // Projection. Start from the last 6 months. "Slide" repeats the change seen between the two half-years.
+  const start = per(now, r => r.atLeast, 6), step = Math.max(-0.08, Math.min(0.08, Math.pow(Math.max(0.1, 1 + earn), 1 / 6) - 1));
+  const zero = total(now.filter(r => !shopRule(r.merchant, db.merchants).commission), r => r.subtotal) / 6 * 0.1;
+  const short = -total(trips.filter(r => r.delivery < 0), r => r.delivery) / 6;
+  const fix = zero + short / 2;
+  const first = new Date(months[months.length - 1] + '-15');
+  const next = Array.from({ length: 12 }, (_, i) => { const d = new Date(first); d.setMonth(d.getMonth() + i + 1); return d.toISOString().slice(0, 7); });
+  const lines = [['If the trend carries on', next.map((m, i) => r2(start * Math.pow(1 + step, i + 1)))],
+    ['If you hold steady', next.map(() => r2(start))],
+    ['Steady, with two fixes', next.map(() => r2(start + fix))]];
+  return { flags, lines, next, step, start, zero, short, made };
+}
+
+function outlookTab(all) {
+  const o = outlook(all);
+  if (!o) return '<div class="card pad full"><small>Flags and projections need at least 8 months of orders.</small></div>';
+  const list = colour => o.flags.filter(f => f.colour === colour);
+  const block = (name, items) => panel(name, items.map(f => `<p><span class="tag ${f.colour}">${f.colour === 'good' ? 'Good' : f.colour === 'bad' ? 'Red flag' : 'Watch'}</span> <b>${esc(f.name)}</b><br><small>${esc(f.text)}</small></p>`).join('') || '<small>None.</small>');
+  const bad = list('bad').length, verdict = bad >= 4 ? ['Needs attention now', 'bad'] : bad >= 2 ? ['Needs care', 'mid'] : ['Healthy', 'good'];
+  const year = v => v.reduce((a, x) => a + x, 0);
+  return `<div class="grid">${panel('Health check', `<p><span class="tag ${verdict[1]}">${verdict[0]}</span> ${bad} red flag(s), ${list('mid').length} to watch, ${list('good').length} good.</p><small>Worked out from your orders. Your running costs (Hyperzod, marketing, your time) are not in Saku yet, so true profit is lower.</small>`, 'full')}
+    ${block('Red flags', list('bad'))}${block('Good signs, and things to watch', [...list('good'), ...list('mid')])}
+    ${panel('Next 12 months: what you could make', hbars(o.lines.map(([n, v]) => [n, r2(year(v))])) + `<small>For comparison, the last 12 months: ${money(o.made)}.</small>` +
+      grid(['Month', ...o.lines.map(l => l[0])], o.next.map((m, i) => [monthName(m), ...o.lines.map(l => money(l[1][i]))]), '') +
+      `<small><b>Trend:</b> ${o.step < 0 ? 'down' : 'up'} about ${Math.abs(o.step * 100).toFixed(1)}% a month. <b>Two fixes:</b> 10% commission from shops that pay you none (${money(o.zero)} a month) and recovering half of what short delivery fees lose (${money(o.short / 2)} a month). It assumes shops and customers accept them. These are estimates, not promises.</small>`, 'full')}
+    ${panel('Outside your business (checked 30 Dec 2026)', `<ul class="tips">
+      <li><b>Economy:</b> Singapore expects 2.5% to 4.5% growth in 2027, but says food and beverage may stay weighed down as people spend abroad. Food services shrank 2.1% in July to September 2026. <a href="https://isomer-user-content.by.gov.sg/1004/e37dff42-ee1b-4f51-884e-746da0a0ab2e/PR_3Q26.pdf" target="_blank" rel="noopener">Ministry release</a></li>
+      <li><b>Your shops:</b> 2,916 food businesses closed in the first 10 months of 2026 (3,747 opened). Keep in touch with shops that go quiet. <a href="https://sg.headtopics.com/news/singapore-s-f-b-squeeze-has-not-curbed-some-players-90919425" target="_blank" rel="noopener">Straits Times summary</a></li>
+      <li><b>Competitors:</b> Grab's delivery platform fee goes from 60 to 70 cents on 1 January 2027, to help pay riders' CPF. Delivery costs across the trade may creep up. <a href="https://pressinsider.com/business/grab-singapore-platform-fee-cpf-2027/" target="_blank" rel="noopener">Report</a></li>
+      <li><b>World:</b> energy prices are expected to ease, but a wider Middle East conflict could push them up again.</li></ul><small>These are not built into the figures above.</small>`, 'full')}</div>`;
+}
+
 SCREENS.health = () => {
   if (!db.v12) return title('Business health') + '<div class="warn">Run update_12.sql in Supabase first, then tap Refresh.</div>';
   const f = healthFound;
@@ -1875,16 +1955,19 @@ SCREENS.health = () => {
   const month = view.hm || 'all', rows = all.filter(r => month === 'all' || sgDay(r.at).startsWith(month)), t = summarise(rows), shops = shopStats(rows), ok = rows.filter(r => r.ok);
   const list = [...new Set(all.map(r => sgDay(r.at).slice(0, 7)))].sort().reverse(), tab = view.ht || 'over';
   const head = title('Business health', `<select data-pick="hm" style="width:auto"><option value="all">All months</option>${list.map(m => `<option value="${m}" ${m === month ? 'selected' : ''}>${monthName(m)}</option>`).join('')}</select>`) +
-    `<div class="tabs">${[['over', 'Overview'], ['shops', 'Shops'], ['orders', 'Orders'], ['price', 'Price check'], ['pay', 'Shop payments'], ['cust', 'Customers']].map(([v, n]) => `<button data-ht="${v}" aria-pressed="${tab === v}">${n}</button>`).join('')}</div>`;
+    `<div class="tabs">${[['over', 'Overview'], ['out', 'Flags & outlook'], ['shops', 'Shops'], ['orders', 'Orders'], ['price', 'Price check'], ['pay', 'Shop payments'], ['cust', 'Customers']].map(([v, n]) => `<button data-ht="${v}" aria-pressed="${tab === v}">${n}</button>`).join('')}</div>`;
   let body = '';
   if (tab === 'over') {
     const months = sumBy(all.filter(r => r.ok), r => sgDay(r.at).slice(0, 7), r => r.atLeast).sort();
     const counts = Object.fromEntries(sumBy(all.filter(r => r.ok), r => sgDay(r.at).slice(0, 7), () => 1));
-    body = `<div class="tiles">${tile('earn', 'You made', money(t.made), 'after delivery, discounts and card fees', 'hero')}${tile('orders', 'Completed orders', String(t.orders), `${t.cancelled} cancelled`)}
+    const o = outlook(all), red = o ? o.flags.filter(f => f.colour === 'bad') : [];
+    body = `${red.length ? `<div class="warn"><b>${red.length} red flag(s):</b> ${red.map(f => esc(f.name)).join(' · ')} <button class="link" data-ht="out">See flags and the next 12 months</button></div>` : ''}<div class="tiles">${tile('earn', 'You made', money(t.made), 'after delivery, discounts and card fees', 'hero')}${tile('orders', 'Completed orders', String(t.orders), `${t.cancelled} cancelled`)}
       ${tile('spend', 'Food sold', money(t.food), `average ${money(t.orders ? t.food / t.orders : 0)} an order`)}${tile('bike', 'Delivery gain or loss', money(t.charged - t.trips), `${t.matched} matched, ${t.unmatched} without a cost`)}</div>
       <div class="grid">${panel('Do this next', `<ol class="tips">${nextSteps(rows, shops, t).map(x => `<li>${x}</li>`).join('')}</ol>`, 'full')}
       ${panel('What you made, by month', hbars(months.map(([m, v]) => [monthName(m).replace(/ 20\d\d/, '') + ` · ${counts[m]} orders`, v])))}
-      ${panel('Where it went', hbars([['Commission on food', t.commission], ['Delivery charged', t.charged], ['Lalamove', -t.trips], ['Card fees', -t.fees], ['Discounts', -t.discounts]]) + `<small>Delivery costs are only known from 1 October 2026. Card fees cover the whole period.</small>`)}</div>`;
+      ${panel('Where it went', hbars([['Commission on food', t.commission], ['Delivery charged', t.charged], ['Lalamove', -t.trips], ['Card fees', -t.fees], ['Discounts', -t.discounts]]) + `<small>The two delivery lines count the ${t.matched} deliveries matched to a Lalamove trip; ${t.unmatched} have no trip. Card fees cover every order.</small>`)}</div>`;
+  } else if (tab === 'out') {
+    body = outlookTab(all);
   } else if (tab === 'shops') {
     const top = shops.slice(0, 5).map(x => [shortShop(x.name), x.made]), rest = sum(shops.slice(5), x => x.made);
     body = `<div class="grid">${panel('Makes you the most', hbars(shops.slice(0, 8).map(x => [shortShop(x.name), x.made])))}${panel('Share of what you make', donut(rest > 0 ? [...top, ['All others', rest]] : top))}
