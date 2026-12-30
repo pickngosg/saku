@@ -160,7 +160,7 @@ button.link{background:none;border:0;padding:0;color:inherit;text-decoration:und
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-30.14';
+const VERSION = '2026-12-30.15';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -1616,7 +1616,10 @@ function yearFigures() {
   const st = Object.fromEntries((db.year || []).filter(x => x.fy === String(y)).map(x => [x.name, +x.amount]));
   // the director's salary is a company cost whether or not it has been paid out yet
   const months = Math.min(12, Math.max(0, (+today.slice(0, 4) - y) * 12 + +today.slice(5, 7) - 2));
-  const rate = st.director_salary || 0, salary = r2(rate * months);
+  // two rates: director_salary until June of the first year, director_salary_jul from July (both kept in the database)
+  const low = st.director_salary || 0, high = st.director_salary_jul || low;
+  const early = Math.min(months, 4), late = months - early, salary = r2(low * early + high * late);
+  const pay = [[`${money(low)} × ${early} months (Mar to Jun)`, r2(low * early)], [`${money(high)} × ${late} months (from Jul)`, r2(high * late)]];
   const pl = {
     pickngo: [['Commission from food shops', add(r => r.food)], ['Delivery fees charged to customers', add(r => r.delivery_fee + r.surcharges + r.membership)],
       ['Lalamove trips', -r2(sum(db.deliveries.filter(d => inFY(d.at)), d => d.price))], ['Drivers paid by PayNow', -paid('driver')],
@@ -1633,13 +1636,16 @@ function yearFigures() {
   // Director's money
   const owner = st.cards_owner || 0;                       // 0 not sure, 1 your own cards, 2 company cards
   const own = lines.filter(l => ['personal', 'transfer'].includes(l.kind));
-  const putIn = [[`Salary due to you (${months} × ${money(rate)})`, salary], ['Food shops paid from your PayLah', paid('merchant')], ['Drivers and Super Shuttle costs from your PayLah', r2(paid('driver', 'supershuttle') + sum(bought, x => x.amount))],
+  const putIn = [[`Salary due to you (${months} months)`, salary], ['Food shops paid from your PayLah', paid('merchant')], ['Drivers and Super Shuttle costs from your PayLah', r2(paid('driver', 'supershuttle') + sum(bought, x => x.amount))],
     ['Lalamove paid from your PayLah', r2(sum(db.expenses.filter(x => x.bucket === 'pickngo' && String(x.source_id).startsWith('pl-') && inFY(x.at)), x => x.amount))],
     ['Refunds you paid from your PayLah', paid('refund')], ['Business costs paid by cash or other cards', r2(sum(extra, x => x.amount))],
     ['Your own money put into the company bank', r2(sum(own, l => l.money_in))]];
   const tookOut = [['Personal spending and transfers from the company bank', r2(sum(own, l => l.money_out))]];
   if (owner === 1) tookOut.push(['Stripe money paid to your own debit cards', st.stripe_to_cards || 0]);
   const director = r2(sum(putIn, x => x[1]) - sum(tookOut, x => x[1]));   // above 0: company owes you
+
+  // whatever reached you and was not spent on the company counts as salary you have already taken
+  const got = r2(sum(tookOut, x => x[1])), onCompany = r2(sum(putIn, x => x[1]) - salary), forYou = r2(got - onCompany);
 
   // What the company owns and owes, as of today
   const lists = owedLists(figures()), first = lines[0], lastBy = {};
@@ -1656,13 +1662,13 @@ function yearFigures() {
   if (st.stripe_to_cards && !owner) check.push(`${money(st.stripe_to_cards)} of Stripe money went to debit cards, not to your UOB account. Choose below whose cards they are.`);
   const unknown = paid('unknown'); if (unknown) check.push(`${money(unknown)} of PayLah payments are not identified. Answer them under Who is this?`);
   const repaid = add(r => r.repay); if (repaid) check.push(`Evertop: ${money(repaid)} of your payments this year repaid the old debt. It is not counted as a cost. Confirm how much debt is left, as the figure under “owes” only counts orders captured from your emails.`);
-  if (rate) check.push(`Salary of ${money(rate)} a month is counted from 1 March. No CPF is counted. CPF is due on a director’s salary if you are a Singapore Citizen or PR, so check this with your accountant.`);
+  if (low) check.push('Salary is counted from 1 March, with no CPF. January and February 2026 belong to the year before.');
   const noTrip = sales.filter(r => r.type === 'Delivery' && r.trip === undefined).length;
   if (noTrip) check.push(`${noTrip} delivery orders have no matching trip. All trip costs are still counted in the total.`);
   const lastWallet = wallet.map(p => sgDay(p.paid_at)).sort().pop();
   if (lastWallet) check.push(`Your PayLah payments go up to ${shortDate(lastWallet)}. Upload newer statements to complete the year.`);
   check.push('Super Shuttle, PantryChef and company costs are counted when money moved. Pick & Go is counted from orders.');
-  return { y, from, to, pl, profit, total, putIn, tookOut, director, owns, owes, opening, owner, st, check, lines };
+  return { y, from, to, pl, profit, total, putIn, tookOut, director, pay, salary, got, onCompany, forYou, owns, owes, opening, owner, st, check, lines };
 }
 const YEAR_NAMES = { pickngo: 'Pick & Go SG', supershuttle: 'Super Shuttle', pantrychef: 'PantryChef', company: 'MAG-AMG shared costs' };
 const yearDay = d => new Date(d + 'T12:00:00+08:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -1679,6 +1685,10 @@ SCREENS.year = () => {
     `<div class="warn">Draft for your accountant, ${yearDay(v.from)} to ${yearDay(v.to)}. These are not audited accounts.</div>` + `<div class="grid">
     ${card('Profit so far this year', Object.entries(v.profit).map(([k, n]) => row(YEAR_NAMES[k], n, n < 0 ? 'k-down' : 'k-up')).join('') + foot(v.total < 0 ? 'Loss, all together' : 'Profit, all together', v.total), 'full')}
     ${Object.entries(v.pl).map(([k, list]) => card(YEAR_NAMES[k], signed(list) + foot(v.profit[k] < 0 ? 'Loss' : 'Profit', v.profit[k]), 'bz-' + k)).join('')}
+    ${card('Your salary', plain(v.pay, 'k-in') + row('<b>Salary for the year so far</b>', v.salary, 'k-in') +
+      row('Company money that reached you', v.got, '') + row('Less: spent on company costs', v.onCompany, '') +
+      row('<b>Your own spending, taken off your salary</b>', v.forYou, 'k-out') +
+      row(v.director >= 0 ? '<b>Salary still owed to you</b>' : '<b>Taken above your salary</b>', Math.abs(v.director), ''), 'full')}
     ${card('What the company owes you for', plain(v.putIn, 'k-in') + row('<b>Total owed to you</b>', r2(sum(v.putIn, x => x[1])), 'k-in'))}
     ${card('Money you have received', plain(v.tookOut, 'k-out') + row('<b>Total received</b>', r2(sum(v.tookOut, x => x[1])), 'k-out') +
       row(v.director >= 0 ? '<b>Company owes you</b>' : '<b>You owe the company</b>', Math.abs(v.director), '') +
@@ -1695,6 +1705,7 @@ function downloadYear() {
   const block = (name, list) => rows.push([], [name], ...list.map(([k, n]) => [k, r2(n)]));
   Object.entries(v.pl).forEach(([k, list]) => { block(YEAR_NAMES[k], list); rows.push(['Profit or loss', v.profit[k]]); });
   rows.push([], ['All businesses: profit or loss', v.total]);
+  block('Director salary', v.pay); rows.push(['Company money received by director', v.got], ['Less: spent on company costs', v.onCompany], ['Used by director personally (taken as salary)', v.forYou]);
   block('Owed to director (salary and costs paid)', v.putIn); block('Received by director', v.tookOut); rows.push([v.director >= 0 ? 'Company owes director' : 'Director owes company', Math.abs(v.director)]);
   rows.push(['Stripe debit cards belong to', ['Not confirmed', 'Director', 'Company'][v.owner]]);
   block('Company has today', v.owns); block('Company owes today', v.owes);
