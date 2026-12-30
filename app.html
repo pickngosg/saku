@@ -1613,12 +1613,13 @@ function yearFigures() {
   const sales = healthData().all.filter(r => r.ok && inFY(r.at));
   const add = f => r2(sum(sales, f));
   const offOf = b => r2(sum(extra.filter(x => x.bucket === b), x => x.amount));
+  const st = Object.fromEntries((db.year || []).filter(x => x.fy === String(y)).map(x => [x.name, +x.amount]));
   const pl = {
     pickngo: [['Commission from food shops', add(r => r.food)], ['Delivery fees charged to customers', add(r => r.delivery_fee + r.surcharges + r.membership)],
       ['Lalamove trips', -r2(sum(db.deliveries.filter(d => inFY(d.at)), d => d.price))], ['Drivers paid by PayNow', -paid('driver')],
       ['Discounts and credits given', -add(r => r.discount + r.wallet)], ['Card payment fees', -add(r => r.card_fee)],
       ['Other costs and refunds', -r2(net('pickngo', ['cost', 'refund', 'driver']) + offOf('pickngo') + paid('refund'))]],
-    supershuttle: [['Money from customers', -net('supershuttle', ['sale'])], ['Drivers', -r2(net('supershuttle', ['driver']) + paid('supershuttle'))],
+    supershuttle: [['Money from customers (bank)', -net('supershuttle', ['sale'])], ['Invoices and trips paid by Stripe', st.stripe_other || 0], ['Stripe fees on those', -(st.stripe_other_fees || 0)], ['Drivers', -r2(net('supershuttle', ['driver']) + paid('supershuttle'))],
       ['Other costs and refunds', -r2(net('supershuttle', ['cost', 'refund', 'fee']) + offOf('supershuttle') + sum(bought, x => x.amount))]],
     pantrychef: [['Money from customers', -net('pantrychef', ['sale'])], ['Costs', -r2(net('pantrychef', ['cost', 'refund', 'driver', 'fee']) + offOf('pantrychef'))]],
     company: [['Shared company costs', -net('company', ['cost'])], ['Bank charges and rebates', -net('company', ['fee'])]]
@@ -1627,7 +1628,6 @@ function yearFigures() {
   const total = r2(sum(Object.values(profit), v => v));
 
   // Director's money
-  const st = Object.fromEntries((db.year || []).filter(x => x.fy === String(y)).map(x => [x.name, +x.amount]));
   const owner = st.cards_owner || 0;                       // 0 not sure, 1 your own cards, 2 company cards
   const own = lines.filter(l => ['personal', 'transfer'].includes(l.kind));
   const putIn = [['Food shops paid from your PayLah', paid('merchant')], ['Drivers and Super Shuttle costs from your PayLah', r2(paid('driver', 'supershuttle') + sum(bought, x => x.amount))],
@@ -1649,7 +1649,7 @@ function yearFigures() {
 
   const check = [];
   if (!db.year) check.push('Stripe figures are not set up yet. Run update_19.sql once in Supabase.');
-  if (st.stripe_other) check.push(`${money(st.stripe_other)} came through Stripe for things that are not food orders (mostly invoices). It is not in the profit above. Tell your accountant which business it belongs to.`);
+  if (st.stripe_received) check.push('Stripe totals are up to 29 December 2026. They need updating after the year ends.');
   if (st.stripe_to_cards && !owner) check.push(`${money(st.stripe_to_cards)} of Stripe money went to debit cards, not to your UOB account. Choose below whose cards they are.`);
   const unknown = paid('unknown'); if (unknown) check.push(`${money(unknown)} of PayLah payments are not identified. Answer them under Who is this?`);
   const repaid = add(r => r.repay); if (repaid) check.push(`Evertop: ${money(repaid)} of your payments this year repaid the old debt. It is not counted as a cost. Confirm how much debt is left, as the figure under “owes” only counts orders captured from your emails.`);
@@ -1695,7 +1695,7 @@ function downloadYear() {
   rows.push(['Stripe debit cards belong to', ['Not confirmed', 'Director', 'Company'][v.owner]]);
   block('Company has today', v.owns); block('Company owes today', v.owes);
   if (v.opening !== null) rows.push(['Bank balance at start of year', v.opening]);
-  if (v.st.stripe_received) block('Stripe', [['Customers paid', v.st.stripe_received], ['Fees', v.st.stripe_fees], ['Paid to UOB', v.st.stripe_to_bank], ['Paid to debit cards', v.st.stripe_to_cards], ['Not food orders', v.st.stripe_other]]);
+  if (v.st.stripe_received) block('Stripe', [['Customers paid', v.st.stripe_received], ['Fees', v.st.stripe_fees], ['Paid to UOB', v.st.stripe_to_bank], ['Paid to debit cards', v.st.stripe_to_cards], ['Super Shuttle money in the total', v.st.stripe_other]]);
   rows.push([], ['Dates to file'], ...dueDates(v.y), [], ['To check'], ...v.check.map(t => [t]));
   rows.push([], ['Every bank line this year'], ['Date', 'Who', 'What it is', 'Business', 'In S$', 'Out S$', 'Bank description'],
     ...v.lines.map(l => [sgDay(l.at), l.party, KINDS_BANK[l.kind] || 'Needs answer', BIZ[l.business] || 'Personal', +l.money_in, +l.money_out, l.description]));
