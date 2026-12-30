@@ -142,7 +142,7 @@ button.link{background:none;border:0;padding:0;color:inherit;text-decoration:und
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-30.8';
+const VERSION = '2026-12-30.9';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -256,6 +256,10 @@ async function load() {
     d.relatives = owner ? await api('relatives?select=name&order=name').catch(() => null) : null;
     d.hasPaidBy = await api('expenses?select=paid_by&limit=1').then(() => true, () => false);
     d.v13 = v13; d.v14 = v14;
+    // Evertop: you owe them money, so the commission you would have kept goes to paying off that loan.
+    // It is not money you keep, so Saku takes it out of "earned" and remembers it as "repay".
+    const evertopIds = new Set(d.merchants.filter(m => m.is_evertop).map(m => m.id));
+    d.orders.forEach(o => { if (!evertopIds.has(o.merchant_id)) return; o.repay = r2(o.payout - o.subtotal * 0.85); o.earned = r2(o.earned - o.repay); });
     db = d;
     store('saku-me', { uid: myId(), role, v8, v11, hasPaidBy: d.hasPaidBy, travel: d.travel });
     unpaid = d.orders.filter(o => !o.paid_at);
@@ -355,7 +359,7 @@ function payRows(f, list) {
 const dayWord = o => /pick/i.test(o.order_type || '') ? 'Self pick-up' : 'Delivery';
 const orderLine = (f, o) => line('orders', `${o.order_no} · ${esc(f.shopOf[o.merchant_id].name)}`, [
   `Placed ${shortDate(sgDay(o.placed_at))} · <b>${dayWord(o)} ${shortDate(o.delivery_date)}</b>${o.delivery_date > sgDay(o.placed_at) ? ' (pre-order)' : ''}`,
-  `Food ${money(+o.subtotal)} · you earn ${money(+o.earned)}`,
+  `Food ${money(+o.subtotal)} · you earn ${money(+o.earned)}${o.repay ? ` · ${money(o.repay)} repays Evertop loan` : ''}`,
   `Delivery charged ${money(+o.delivery_fee)} · ${f.cost[o.order_no] === undefined ? 'cost not in yet' : 'cost ' + money(f.cost[o.order_no])}`],
   'Pay ' + money(+o.payout), `<small>${o.paid_at ? 'Paid' : f.isOpen(o) ? 'Pay on next order' : f.isLater(o) ? 'Pay on the day' : 'Due now'}</small><div class="links"><button class="light" data-date="${o.order_no}">Change date</button></div>`);
 
@@ -515,7 +519,7 @@ const SCREENS = {
       tabs('period', [['today', 'Today'], ['week', '7 days'], ['month', 'This month'], ['all', 'All']]) + businessBoard(from(view.period)) +
       `<div class="tiles">${tile('pay', 'To pay merchants now', money(sum(f.due, o => o.payout)),
         [f.later.length && money(sum(f.later, o => o.payout)) + ' in pre-orders', f.waiting.length && money(sum(f.waiting, o => o.payout)) + ' open with Rojak'].filter(Boolean).join(' · '), 'hero', 'pay')}
-      ${tile('earn', 'Commission earned', money(t.earned), `${t.orders.length} order(s), food sales ${money(t.sales)}`, '', 'orders')}
+      ${tile('earn', 'Commission you keep', money(t.earned), `${t.orders.length} order(s), food sales ${money(t.sales)}`, '', 'orders')}
       ${tile('bike', 'Delivery gain or loss', money(t.gain), t.matched.length ? `${t.matched.length} order(s) with a cost` : 'No delivery costs matched yet', '', 'deliveries')}
       ${tile('spend', 'Spent', money(t.spent), `${t.spend.length} item(s)`, '', 'spend')}</div>
       ${f.unknown.length ? `<div class="warn">${f.unknown.length} bank payment(s) not recognised. <a href="#who">Tell Saku who they are</a></div>` : ''}
@@ -583,7 +587,7 @@ const SCREENS = {
     }).join('');
     const other = sum(rows('pickngo').filter(x => x.type !== 'Delivery'), x => x.amount);
     return title('Businesses') + tabs('period', [['today', 'Today'], ['week', '7 days'], ['month', 'This month'], ['all', 'All']]) + `<div class="grid">
-      ${card('Pick &amp; Go SG', stat('Food sales', money(t.sales)) + stat('Commission earned', money(t.earned)) + stat('Delivery gain or loss', money(t.gain)) + stat('Other business spending', money(other)) + stat('Left over', money(t.earned + t.gain - other)))}
+      ${card('Pick &amp; Go SG', stat('Food sales', money(t.sales)) + stat('Commission you keep', money(t.earned)) + stat('Delivery gain or loss', money(t.gain)) + stat('Other business spending', money(other)) + stat('Left over', money(t.earned + t.gain - other)))}
       ${card('Evertop debt', debt + '<small>Counts only orders recorded in Saku and marked paid. Orders from earlier in 2026 are not in Saku, so the real balance should be lower.</small>')}
       ${simple('Super Shuttle', 'supershuttle')}${simple('PantryChef', 'pantrychef')}${simple('Household', 'household')}${simple('Personal', 'personal')}</div>
       <small>Saku does not capture Super Shuttle or PantryChef income yet.</small>`;
@@ -1692,7 +1696,7 @@ const shopRule = (name, merchants) => {
   const plain = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
   const m = merchants.find(m => plain(m.name) === plain(name));
   const evertop = /evertop/i.test(name), tash = /tash|spyke|ali.?s mom/i.test(name);
-  return { id: m?.id, evertop, commission: m ? +m.commission : evertop ? 0.15 : tash ? 0 : 0.18, gst: m ? +m.gst : tash ? 0.09 : 0 };
+  return { id: m?.id, evertop, commission: m ? +m.commission : evertop ? 0.15 : 0.18, gst: m ? +m.gst : tash ? 0.09 : 0 };
 };
 // what you should pay the shop for an order, by your own rules
 const rulePay = (s, r) => r2(r.evertop ? (/pick/i.test(s.type) ? s.subtotal * 0.965 - 0.6 : s.subtotal + 0.8) : s.subtotal * (1 - r.commission) * (1 + r.gst));
@@ -1766,18 +1770,21 @@ function ledger(sales, merchants, cost, paid) {
     const needsTrip = s.type === 'Delivery', known = !needsTrip || trip !== undefined;
     const delivery = needsTrip && known ? r2(s.delivery_fee + s.surcharges - trip) : needsTrip ? null : r2(s.surcharges);
     const extras = r2(s.membership - s.discount - s.wallet - (s.card_fee || 0));
-    return { ...s, ok: done(s), food, payShop: due, trip, delivery, extras, made: known ? r2(food + delivery + extras) : null, atLeast: r2(food + extras + (known ? delivery : 0)),
+    const repay = rule.evertop ? r2(due - s.subtotal * 0.85) : 0;   // goes to the Evertop loan, not to you
+    return { ...s, ok: done(s), food, repay, payShop: due, trip, delivery, extras, made: known ? r2(food + delivery + extras - repay) : null, atLeast: r2(food + extras - repay + (known ? delivery : 0)),
       keepRate: r2(s.subtotal * rule.commission), keepCost: s.cost_price ? r2(s.subtotal - s.cost_price) : null, paid: paid[s.order_no] };
   });
 }
 
+// repaying the loan is not a loss, so it is added back before deciding
+const lostMoney = r => r.made !== null && r.made + r.repay < -0.005;
 function summarise(rows) {
   const ok = rows.filter(r => r.ok), add = f => r2(ok.reduce((a, r) => a + (f(r) || 0), 0));
   const known = ok.filter(r => r.type === 'Delivery' && r.trip !== undefined);
   return { orders: ok.length, cancelled: rows.length - ok.length, lost: rows.filter(r => !r.ok).reduce((a, r) => a + r.grand_total, 0),
-    food: add(r => r.subtotal), made: add(r => r.atLeast), commission: add(r => r.food), discounts: add(r => r.discount + r.wallet), fees: add(r => r.card_fee),
+    food: add(r => r.subtotal), made: add(r => r.atLeast), commission: add(r => r.food), repaid: add(r => r.repay), discounts: add(r => r.discount + r.wallet), fees: add(r => r.card_fee),
     charged: r2(known.reduce((a, r) => a + r.delivery_fee + r.surcharges, 0)), trips: r2(known.reduce((a, r) => a + r.trip, 0)), matched: known.length,
-    unmatched: ok.filter(r => r.type === 'Delivery' && r.trip === undefined).length, losing: ok.filter(r => r.made !== null && r.made < 0).length };
+    unmatched: ok.filter(r => r.type === 'Delivery' && r.trip === undefined).length, losing: ok.filter(lostMoney).length };
 }
 // ---------- Business health screen ----------
 // Unpacks the .zip that Hyperzod gives you, so you do not have to.
@@ -1847,9 +1854,9 @@ function healthData() {
 }
 const shopStats = rows => Object.values(rows.filter(r => r.ok).reduce((a, r) => {
   const x = a[r.merchant] = a[r.merchant] || { name: r.merchant, orders: 0, food: 0, made: 0, rate: 0, cost: 0, lost: 0, last: '' };
-  x.orders++; x.food += r.subtotal; x.made += r.atLeast; x.rate += r.keepRate; x.cost += r.keepCost ?? r.keepRate; if (r.made !== null && r.made < 0) x.lost++; if (r.at > x.last) x.last = r.at; return a;
+  x.orders++; x.food += r.subtotal; x.made += r.atLeast; x.rate += r.keepRate; x.cost += r.keepCost ?? r.keepRate; if (lostMoney(r)) x.lost++; if (r.at > x.last) x.last = r.at; return a;
 }, {})).sort((a, b) => b.made - a.made);
-const verdict = (x, i) => x.made <= 0 || x.made / x.orders < 2 ? ['Fix', 'bad'] : Date.now() - new Date(x.last) > 60 * 86400000 ? ['Watch', 'mid'] : i < 8 ? ['Grow', 'good'] : ['Watch', 'mid'];
+const verdict = (x, i) => /evertop/i.test(x.name) ? ['Loan', 'mid'] : x.made <= 0 || x.made / x.orders < 2 ? ['Fix', 'bad'] : Date.now() - new Date(x.last) > 60 * 86400000 ? ['Watch', 'mid'] : i < 8 ? ['Grow', 'good'] : ['Watch', 'mid'];
 
 function nextSteps(rows, shops, t) {
   const tips = [], zero = shops.filter(x => x.rate === 0 && x.orders > 2), lead = shops[0];
@@ -1884,12 +1891,12 @@ function outlook(all) {
   flag(orders < -0.1 ? 'bad' : orders > 0.05 ? 'good' : 'mid', 'Orders', `${per(now, () => 1, 6).toFixed(0)} a month in the last 6 months, ${orders < 0 ? 'down' : 'up'} ${pct(orders)} on the 6 before.`);
   flag(earn < -0.1 ? 'bad' : earn > 0.05 ? 'good' : 'mid', 'What you make', `${money(per(now, r => r.atLeast, 6))} a month, ${earn < 0 ? 'down' : 'up'} ${pct(earn)}. This is before your running costs.`);
 
-  const evertop = total(all12.filter(r => /evertop/i.test(r.merchant)), r => r.atLeast);
-  if (made > 0 && evertop / made > 0.35) flag('bad', 'Too much rests on Evertop', `The two Evertop outlets are ${pct(evertop / made)} of what you make. Their 15% commission pays off what you owe them, so it is not cash in your pocket.`);
+  const repaid = total(all12, r => r.repay);
+  if (repaid > 0) flag('mid', 'Evertop loan repayment', `${money(repaid)} of Evertop commission in the last 12 months paid off what you owe them. Saku leaves it out of what you make.`);
 
   const shops = {};
   all12.forEach(r => { shops[r.merchant] = (shops[r.merchant] || 0) + r.atLeast; });
-  const losers = Object.entries(shops).filter(x => x[1] < -20);
+  const losers = Object.entries(shops).filter(x => x[1] < -20 && !/evertop/i.test(x[0]));
   if (losers.length) flag('bad', 'Shops that cost you money', losers.map(([n, v]) => `${shortShop(n)}: ${money(-v)} lost in 12 months`).join('; ') + '.');
 
   const trips = now.filter(r => r.type === 'Delivery' && r.trip !== undefined), gain = total(trips, r => r.delivery), lossy = trips.filter(r => r.delivery < 0).length;
@@ -1920,7 +1927,7 @@ function outlook(all) {
   const next = Array.from({ length: 12 }, (_, i) => { const d = new Date(first); d.setMonth(d.getMonth() + i + 1); return d.toISOString().slice(0, 7); });
   const lines = [['If the trend carries on', next.map((m, i) => r2(start * Math.pow(1 + step, i + 1)))],
     ['If you hold steady', next.map(() => r2(start))],
-    ['Steady, with two fixes', next.map(() => r2(start + fix))]];
+    ['Steady, with fixes', next.map(() => r2(start + fix))]];
   return { flags, lines, next, step, start, zero, short, made };
 }
 
@@ -1935,7 +1942,7 @@ function outlookTab(all) {
     ${block('Red flags', list('bad'))}${block('Good signs, and things to watch', [...list('good'), ...list('mid')])}
     ${panel('Next 12 months: what you could make', hbars(o.lines.map(([n, v]) => [n, r2(year(v))])) + `<small>For comparison, the last 12 months: ${money(o.made)}.</small>` +
       grid(['Month', ...o.lines.map(l => l[0])], o.next.map((m, i) => [monthName(m), ...o.lines.map(l => money(l[1][i]))]), '') +
-      `<small><b>Trend:</b> ${o.step < 0 ? 'down' : 'up'} about ${Math.abs(o.step * 100).toFixed(1)}% a month. <b>Two fixes:</b> 10% commission from shops that pay you none (${money(o.zero)} a month) and recovering half of what short delivery fees lose (${money(o.short / 2)} a month). It assumes shops and customers accept them. These are estimates, not promises.</small>`, 'full')}
+      `<small><b>Trend:</b> ${o.step < 0 ? 'down' : 'up'} about ${Math.abs(o.step * 100).toFixed(1)}% a month. <b>Fixes counted:</b> ${o.zero > 0 ? `10% commission from shops that pay you none (${money(o.zero)} a month) and ` : ''}recovering half of what short delivery fees lose (${money(o.short / 2)} a month). It assumes customers accept the new fees. These are estimates, not promises.</small>`, 'full')}
     ${panel('Outside your business (checked 30 Dec 2026)', `<ul class="tips">
       <li><b>Economy:</b> Singapore expects 2.5% to 4.5% growth in 2027, but says food and beverage may stay weighed down as people spend abroad. Food services shrank 2.1% in July to September 2026. <a href="https://isomer-user-content.by.gov.sg/1004/e37dff42-ee1b-4f51-884e-746da0a0ab2e/PR_3Q26.pdf" target="_blank" rel="noopener">Ministry release</a></li>
       <li><b>Your shops:</b> 2,916 food businesses closed in the first 10 months of 2026 (3,747 opened). Keep in touch with shops that go quiet. <a href="https://sg.headtopics.com/news/singapore-s-f-b-squeeze-has-not-curbed-some-players-90919425" target="_blank" rel="noopener">Straits Times summary</a></li>
@@ -1965,7 +1972,7 @@ SCREENS.health = () => {
       ${tile('spend', 'Food sold', money(t.food), `average ${money(t.orders ? t.food / t.orders : 0)} an order`)}${tile('bike', 'Delivery gain or loss', money(t.charged - t.trips), `${t.matched} matched, ${t.unmatched} without a cost`)}</div>
       <div class="grid">${panel('Do this next', `<ol class="tips">${nextSteps(rows, shops, t).map(x => `<li>${x}</li>`).join('')}</ol>`, 'full')}
       ${panel('What you made, by month', hbars(months.map(([m, v]) => [monthName(m).replace(/ 20\d\d/, '') + ` · ${counts[m]} orders`, v])))}
-      ${panel('Where it went', hbars([['Commission on food', t.commission], ['Delivery charged', t.charged], ['Lalamove', -t.trips], ['Card fees', -t.fees], ['Discounts', -t.discounts]]) + `<small>The two delivery lines count the ${t.matched} deliveries matched to a Lalamove trip; ${t.unmatched} have no trip. Card fees cover every order.</small>`)}</div>`;
+      ${panel('Where it went', hbars([['Commission on food', t.commission], ['Evertop loan repayment', -t.repaid], ['Delivery charged', t.charged], ['Lalamove', -t.trips], ['Card fees', -t.fees], ['Discounts', -t.discounts]]) + `<small>The two delivery lines count the ${t.matched} deliveries matched to a Lalamove trip; ${t.unmatched} have no trip. Card fees cover every order.</small>`)}</div>`;
   } else if (tab === 'out') {
     body = outlookTab(all);
   } else if (tab === 'shops') {
@@ -1975,10 +1982,10 @@ SCREENS.health = () => {
         '<small><b>Grow:</b> earns well and is busy. <b>Watch:</b> small or gone quiet. <b>Fix:</b> you make under S$2 an order, or lose money. Tap a shop to see its orders.</small>', 'full')}</div>`;
   } else if (tab === 'orders') {
     const only = view.ho || 'all', shop = view.hs || '';
-    const pick = rows.filter(r => r.ok && (!shop || r.merchant === shop) && (only === 'all' || (only === 'lost' ? r.made !== null && r.made < 0 : r.made === null))).sort((a, b) => b.order_no - a.order_no);
+    const pick = rows.filter(r => r.ok && (!shop || r.merchant === shop) && (only === 'all' || (only === 'lost' ? lostMoney(r) : r.made === null))).sort((a, b) => b.order_no - a.order_no);
     body = `<div class="acts"><select data-pick="ho" style="width:auto">${[['all', 'All orders'], ['lost', 'Lost money'], ['none', 'No delivery cost yet']].map(([v, n]) => `<option value="${v}" ${v === only ? 'selected' : ''}>${n}</option>`).join('')}</select>
       <select data-pick="hs" style="width:auto"><option value="">All shops</option>${shops.map(x => `<option ${x.name === shop ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="light" data-health="csv">Download all</button></div>
-      ${panel(`${pick.length} order(s)`, grid(['Order', 'Shop', 'Commission', 'Delivery charged', 'Lalamove', 'Card fee', 'Made or lost'], pick.slice(0, 300).map(r => [`${r.order_no}<small> ${shortDate(sgDay(r.at))}</small>`, esc(shortShop(r.merchant)), money(r.food), r.type === 'Delivery' ? money(r.delivery_fee + r.surcharges) : `<small>${esc(r.type)}</small>`, r.trip === undefined ? '' : money(r.trip), r.card_fee === null ? '' : money(r.card_fee), signedMoney(r.made)]), 'No orders like that.'), 'full')}
+      ${panel(`${pick.length} order(s)`, grid(['Order', 'Shop', 'Commission', 'Delivery charged', 'Lalamove', 'Card fee', 'Made or lost'], pick.slice(0, 300).map(r => [`${r.order_no}<small> ${shortDate(sgDay(r.at))}</small>`, esc(shortShop(r.merchant)), money(r.food) + (r.repay ? `<small> less ${money(r.repay)} loan</small>` : ''), r.type === 'Delivery' ? money(r.delivery_fee + r.surcharges) : `<small>${esc(r.type)}</small>`, r.trip === undefined ? '' : money(r.trip), r.card_fee === null ? '' : money(r.card_fee), signedMoney(r.made)]), 'No orders like that.'), 'full')}
       ${spare.length ? `<small>${spare.length} Lalamove trip(s) did not match any order (cancelled orders, personal trips or jobs outside the website).</small>` : ''}`;
   } else if (tab === 'price') {
     const withCost = shops.filter(x => x.rate > 0 || x.cost > 0);
