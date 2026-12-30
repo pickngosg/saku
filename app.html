@@ -150,7 +150,7 @@ button.link{background:none;border:0;padding:0;color:inherit;text-decoration:und
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-30.10';
+const VERSION = '2026-12-30.11';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -421,7 +421,7 @@ const orderLine = (f, o) => line('orders', `${o.order_no} · ${esc(f.shopOf[o.me
 function businessBoard(since) {
   if (!db.v10) return '';
   if (!db.bank_lines.length) return '<div class="warn">To see revenue for each business, add your bank statement in <a href="#bank">Bank</a>.</div>';
-  const lines = db.bank_lines.filter(l => sgDay(l.at) >= since), by = books(lines, db.expenses.filter(x => x.paid_by === 'cash' && ['supershuttle', 'pantrychef'].includes(x.bucket) && sgDay(x.at) >= since));
+  const lines = db.bank_lines.filter(l => sgDay(l.at) >= since), by = books(lines, db.expenses.filter(x => offBank(x) && sgDay(x.at) >= since));
   const upTo = sgDay(db.bank_lines.map(l => l.at).sort().pop()), costs = t => t.sale - t.profit;
   const orders = db.orders.filter(o => sgDay(o.placed_at) >= since);
   const trips = b => db.bookings.filter(x => !x.cancelled && x.business === b && sgDay(x.job_at) >= since && sgDay(x.job_at) <= sgDay(Date.now()));
@@ -1329,7 +1329,8 @@ function sortLine(l) {
     const W = who.toUpperCase();
     if (/LALAMOVE/.test(W)) return out('delivery', 'pickngo', 'Lalamove');
     if (/HYPERZOD/.test(W)) return out('cost', 'pickngo', 'Hyperzod');
-    if (/WORDPRESS|VODIEN|ACRA|GOOGLE/.test(W)) return out('cost', 'company', W.replace(/[*].*| ARN.*/, ''));
+    if (/WORDPRESS/.test(W)) return out('cost', 'supershuttle', 'WordPress');
+    if (/VODIEN|ACRA|GOOGLE/.test(W)) return out('cost', 'company', W.replace(/[*].*| ARN.*/, ''));
     if (/SPC\b|SPC-|CALTEX|SHELL|ESSO/.test(W)) return out('cost', 'supershuttle', 'Petrol');
     if (/SHENG S|NTUC|COLD STORA|FOOD ?PANDA|MCDONALD|HANBAOBAO|SUBWAY|KOUFU|KOPITIAM|LUCKIN|YHS VENDING|GUARDIAN|DECATHLON|YOUTRIP|FERRY|GOLDEN VILLAGE|MUTUAL HEA|M1 |LLAO|HAPPY ICE|OLD CHANG|PASTAGO/.test(W)) return out('personal', 'personal', W.replace(/\d+$/, ''));
     return out(null, 'company', W.replace(/^GRAB\*.*/, 'Grab').replace(/^CABCHARGE.*/, 'Cabcharge taxi'));
@@ -1519,11 +1520,14 @@ async function jobAction(what, id) {
 // Pick & Go profit comes from the orders: commission, plus delivery charged less delivery paid, less other costs.
 function pickngoBooks(f, key) {                       // key is a month "2026-12" or a day "2026-12-29"
   const orders = db.orders.filter(o => sgDay(o.placed_at).startsWith(key)), matched = orders.filter(o => f.cost[o.order_no] !== undefined);
-  const other = sum(db.bank_lines.filter(l => l.business === 'pickngo' && ['cost', 'refund', 'driver'].includes(l.kind) && sgDay(l.at).startsWith(key)), l => l.money_out - l.money_in);
+  const other = sum(db.bank_lines.filter(l => l.business === 'pickngo' && ['cost', 'refund', 'driver'].includes(l.kind) && sgDay(l.at).startsWith(key)), l => l.money_out - l.money_in)
+    + sum(cashCosts(key).filter(x => x.bucket === 'pickngo'), x => x.amount);
   const earned = sum(orders, o => o.earned), delivery = sum(matched, o => o.delivery_fee) - sum(matched, o => f.cost[o.order_no]);
   return { orders: orders.length, unmatched: orders.filter(o => o.delivery_fee > 0 && f.cost[o.order_no] === undefined).length, earned, delivery, other, profit: earned + delivery - other };
 }
-const cashCosts = m => db.expenses.filter(x => x.paid_by === 'cash' && ['supershuttle', 'pantrychef'].includes(x.bucket) && sgDay(x.at).startsWith(m));
+// Business costs the bank statement cannot see: cash, and subscriptions charged to other cards (saved as "sub-...").
+const offBank = x => (x.paid_by === 'cash' && ['supershuttle', 'pantrychef'].includes(x.bucket)) || (String(x.source_id).startsWith('sub-') && x.bucket in BIZ);
+const cashCosts = m => db.expenses.filter(x => offBank(x) && sgDay(x.at).startsWith(m));
 function owedLists(f) {
   const jobs = db.bookings.filter(b => !b.cancelled), today = sgDay(Date.now());
   const shops = Object.entries(group(unpaid, o => f.shop(o.merchant_id), o => o.payout)).sort((a, b) => b[1] - a[1]);
@@ -1542,7 +1546,7 @@ function shopPayments(f, m) {
     return { day: sgDay(l.at), order: l.order_no || '', shop: o ? f.shopOf[o.merchant_id].name : '', paid: +l.money_out, note };
   });
 }
-const parts = t => [['Money from customers', t.sale], ['Food shops', -t.merchant], ['Deliveries', -t.delivery], ['Drivers', -t.driver], ['Business costs', -t.cost], ['Bank charges', -t.fee], ['Refunds', -t.refund], ['Cash you paid', -t.cash]].filter(x => Math.abs(x[1]) >= 0.005);
+const parts = t => [['Money from customers', t.sale], ['Food shops', -t.merchant], ['Deliveries', -t.delivery], ['Drivers', -t.driver], ['Business costs', -t.cost], ['Bank charges', -t.fee], ['Refunds', -t.refund], ['Cash and other cards', -t.cash]].filter(x => Math.abs(x[1]) >= 0.005);
 SCREENS.reports = f => {
   if (!db.v10) return notReady10('Reports');
   const m = month3(), p = pickngoBooks(f, m), lines = db.bank_lines.filter(l => sgDay(l.at).startsWith(m)), by = books(lines, cashCosts(m)), owed = owedLists(f);
@@ -2017,7 +2021,7 @@ function outlookTab(all) {
   const block = (name, items) => panel(name, items.map(f => `<p><span class="tag ${f.colour}">${f.colour === 'good' ? 'Good' : f.colour === 'bad' ? 'Red flag' : 'Watch'}</span> <b>${esc(f.name)}</b><br><small>${esc(f.text)}</small></p>`).join('') || '<small>None.</small>');
   const bad = list('bad').length, verdict = bad >= 4 ? ['Needs attention now', 'bad'] : bad >= 2 ? ['Needs care', 'mid'] : ['Healthy', 'good'];
   const year = v => v.reduce((a, x) => a + x, 0);
-  return `<div class="grid">${panel('Health check', `<p><span class="tag ${verdict[1]}">${verdict[0]}</span> ${bad} red flag(s), ${list('mid').length} to watch, ${list('good').length} good.</p><small>Worked out from your orders. Your running costs (Hyperzod, marketing, your time) are not in Saku yet, so true profit is lower.</small>`, 'full')}
+  return `<div class="grid">${panel('Health check', `<p><span class="tag ${verdict[1]}">${verdict[0]}</span> ${bad} red flag(s), ${list('mid').length} to watch, ${list('good').length} good.</p><small>Worked out from your orders. Running costs such as Hyperzod and marketing are not taken off here, so true profit is lower. See Reports.</small>`, 'full')}
     ${block('Red flags', list('bad'))}${block('Good signs, and things to watch', [...list('good'), ...list('mid')])}
     ${panel('Next 12 months: what you could make', hbars(o.lines.map(([n, v]) => [n, r2(year(v))])) + `<small>For comparison, the last 12 months: ${money(o.made)}.</small>` +
       grid(['Month', ...o.lines.map(l => l[0])], o.next.map((m, i) => [monthName(m), ...o.lines.map(l => money(l[1][i]))]), '') +
