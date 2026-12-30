@@ -119,6 +119,11 @@ textarea{font:inherit;border-radius:14px;border:1px solid #C9BFA8;padding:10px 1
 button.link{background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit;text-align:left;min-height:0;height:auto}
 .tabs{flex-wrap:wrap}@media (max-width:700px){.hb{grid-template-columns:110px 1fr auto}}
 .grid>*{min-width:0}.page>.acts{display:flex;flex-wrap:wrap;gap:8px}.page>.acts select{max-width:100%;min-width:0}
+#update,#update[hidden]{padding:0}
+.toast{position:fixed;z-index:20;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;align-items:center;gap:14px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:16px 18px;box-shadow:0 14px 40px rgba(20,40,35,.22)}
+.toast i{width:42px;height:42px;border-radius:50%;background:var(--green);display:grid;place-items:center;flex:none}.toast svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.toast div{flex:1;min-width:150px}.toast b{display:block}.toast small{display:block;color:var(--soft)}.toast .go{display:flex;gap:8px;flex:none;min-width:0;margin-left:auto}.toast button{white-space:nowrap}.toast .later{background:transparent;color:var(--ink);border:1px solid var(--line)}
+@media (min-width:900px){.toast{left:auto;right:28px;bottom:28px;width:460px}}
 </style>
 </head>
 <body>
@@ -131,7 +136,7 @@ button.link{background:none;border:0;padding:0;color:inherit;text-decoration:und
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-30.2';
+const VERSION = '2026-12-30.4';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -1653,7 +1658,8 @@ async function readHealth(files) {
   const have = new Set(db.deliveries.map(d => d.lalamove_id)), fresh = trips.filter(t => !have.has(t.lalamove_id));
   const match = matchTrips(Object.values(all), [...db.deliveries.map(d => ({ ...d, price: +d.price })), ...fresh]);
   return { orders: orders.length, fees: Object.keys(fees).filter(n => all[n]).length, changed,
-    trips: fresh.map(t => ({ ...t, order_no: match.by[t.lalamove_id] || null })), tripsRead: trips.length };
+    // the database only lets a trip point at an order captured from your emails; the rest are matched each time the page is shown
+    trips: fresh.map(t => ({ ...t, order_no: db.orders.some(o => o.order_no === match.by[t.lalamove_id]) ? match.by[t.lalamove_id] : null })), matched: fresh.filter(t => match.by[t.lalamove_id]).length, tripsRead: trips.length };
 }
 async function saveHealth() {
   const f = healthFound;
@@ -1706,7 +1712,7 @@ SCREENS.health = () => {
   const f = healthFound;
   const upload = `<div class="card pad full"><h2>Add your files</h2><small>Choose together: the Hyperzod order export (.zip is fine), the Stripe payments export and lalamove_trips.csv. Read on this computer. Customer names, emails and phone numbers are not saved.</small>
     <input type="file" id="hfiles" accept=".csv,.zip" multiple hidden><div class="acts"><button data-health="pick">Choose files</button></div><small id="hnote">${esc(view.hnote || '')}</small></div>`;
-  const check = f ? panel('Check, then save', stat('Orders read', f.orders) + stat('New or changed orders to save', f.changed.length) + stat('Orders with a Stripe card fee', f.fees) + stat('New Lalamove trips', `${f.trips.length} (${f.trips.filter(t => t.order_no).length} matched to orders)`) +
+  const check = f ? panel('Check, then save', stat('Orders read', f.orders) + stat('New or changed orders to save', f.changed.length) + stat('Orders with a Stripe card fee', f.fees) + stat('New Lalamove trips', `${f.trips.length} (${f.matched} matched to orders)`) +
     `<div class="acts"><button class="light" data-health="cancel">Cancel</button><button data-health="save">Save to Saku</button></div>`, 'full') : '';
   if (!db.sales.length) return title('Business health') + upload + check;
   const { all, spare } = healthData();
@@ -1808,6 +1814,7 @@ if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) {
 
 // ---------- "A new version is ready" ----------
 // Looks at the app file on GitHub and compares its version with the one open now.
+let skipped = null;
 async function checkVersion() {
   if (location.protocol !== 'https:') return;
   try {
@@ -1815,9 +1822,14 @@ async function checkVersion() {
     const found = r.ok && (await r.text()).match(/const VERSION = '([^']+)'/);
     if (!found || found[1] === VERSION) return;
     const box = document.getElementById('update');
-    box.innerHTML = '<div class="warn"><b>A new version of Saku is ready. Please refresh.</b><button>Refresh</button></div>';
+    if (found[1] === skipped) return;
+    // a small card in the corner, so it does not push the screen around
+    box.innerHTML = `<div class="toast" role="status"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></svg></i>
+      <div><b>New version ready</b><small>Update to get the latest changes.</small></div>
+      <div class="go"><button class="now">Update now</button><button class="later">Later</button></div></div>`;
     box.hidden = false;
-    box.querySelector('button').onclick = () => location.reload();
+    box.querySelector('.now').onclick = () => location.reload();
+    box.querySelector('.later').onclick = () => { skipped = found[1]; box.hidden = true; };
   } catch (e) {}   // no signal: try again later
 }
 checkVersion();
