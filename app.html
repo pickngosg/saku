@@ -160,7 +160,7 @@ button.link{background:none;border:0;padding:0;color:inherit;text-decoration:und
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-30.12';
+const VERSION = '2026-12-30.13';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -261,7 +261,7 @@ const GROUPS = [
   { key: 'food', name: 'Pick & Go SG', icon: 'orders', items: ['health', 'pay', 'orders', 'deliveries', 'who'] },
   { key: 'shuttle', name: 'Super Shuttle', icon: 'bike', items: ['trips'], single: true },
   { key: 'money', name: 'My money', icon: 'spend', items: ['spend', 'budgets', 'bills', 'utilities', 'axs', 'household', 'travel'] },
-  { key: 'books', name: 'Accounts', icon: 'file', items: ['bank', 'statements', 'reports', 'biz'] },
+  { key: 'books', name: 'Accounts', icon: 'file', items: ['bank', 'statements', 'reports', 'year', 'biz'] },
   { key: 'setup', name: 'Settings', icon: 'who', items: ['family', 'backup'] }];
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-menu]'); if (!b) return;
@@ -287,9 +287,9 @@ const ICON = {
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 const ALL_PAGES = [['home', 'Dashboard', 'Home', 'home'], ['pay', 'Pay merchants', 'Pay', 'pay'], ['orders', 'Orders', 'Orders', 'orders'], ['spend', 'Spending', 'Spending', 'spend'],
   ['health', 'Business health', '', 'earn'], ['bank', 'Bank', '', 'file'], ['trips', 'Bookings', '', 'biz'], ['reports', 'Reports', '', 'earn'], ['deliveries', 'Deliveries', '', 'bike'], ['biz', 'Businesses', '', 'biz'], ['who', 'Who is this?', '', 'who'], ['backup', 'Backup', '', 'backup'],
-  ['budgets', 'Budgets', '', 'earn'], ['travel', 'Travel', '', 'spend'], ['household', 'Household', '', 'home'], ['bills', 'Bills', '', 'bill'], ['utilities', 'Utilities (SP)', '', 'bill'], ['axs', 'Bills & renewals', '', 'bill'], ['statements', 'Statements', '', 'file'], ['family', 'Family', '', 'who']];
+  ['budgets', 'Budgets', '', 'earn'], ['travel', 'Travel', '', 'spend'], ['household', 'Household', '', 'home'], ['bills', 'Bills', '', 'bill'], ['utilities', 'Utilities (SP)', '', 'bill'], ['axs', 'Bills & renewals', '', 'bill'], ['statements', 'Statements', '', 'file'], ['family', 'Family', '', 'who'], ['year', 'Year end', '', 'file']];
 // Family members get a smaller menu: their own spending and the household list.
-const pages = () => isOwner() ? ['home', 'health', 'pay', 'orders', 'spend', 'budgets', 'travel', 'bank', 'trips', 'reports', 'household', 'bills', 'utilities', 'axs', 'deliveries', 'biz', 'who', 'statements', 'family', 'backup'].map(id => ALL_PAGES.find(p => p[0] === id))
+const pages = () => isOwner() ? ['home', 'health', 'pay', 'orders', 'spend', 'budgets', 'travel', 'bank', 'trips', 'reports', 'year', 'household', 'bills', 'utilities', 'axs', 'deliveries', 'biz', 'who', 'statements', 'family', 'backup'].map(id => ALL_PAGES.find(p => p[0] === id))
   : [['spend', 'My spending', 'Mine', 'spend'], ['travel', 'Travel', 'Travel', 'spend'], ['household', 'Household', 'Home', 'home']];
 const page = () => { const p = location.hash.slice(1); return p === 'more' || pages().some(x => x[0] === p) ? p : pages()[0][0]; };
 
@@ -317,6 +317,7 @@ async function load() {
     d.relatives = owner ? await api('relatives?select=name&order=name').catch(() => null) : null;
     d.hasPaidBy = await api('expenses?select=paid_by&limit=1').then(() => true, () => false);
     d.v13 = v13; d.v14 = v14;
+    d.year = owner ? await api('year_figures?select=*').catch(() => null) : null;
     // Evertop: you owe them money, so the commission you would have kept goes to paying off that loan.
     // It is not money you keep, so Saku takes it out of "earned" and remembers it as "repay".
     const evertopIds = new Set(d.merchants.filter(m => m.is_evertop).map(m => m.id));
@@ -1596,6 +1597,120 @@ function downloadReport() {
     ...db.bank_lines.filter(l => sgDay(l.at).startsWith(m)).sort((a, b) => a.at.localeCompare(b.at)).map(l => [sgDay(l.at), l.party, KINDS_BANK[l.kind] || 'Needs answer', BIZ[l.business] || 'Personal', +l.money_in, +l.money_out, l.description]));
   download(`saku-report-${m}.csv`, '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
 }
+
+// ---------- Year-end pack (financial year 1 March to end of February) ----------
+function yearFigures() {
+  const today = sgDay(Date.now()), y = +today.slice(0, 4) - (today.slice(5, 7) < '03' ? 1 : 0);
+  const from = `${y}-03-01`, to = sgDay(new Date(Date.parse(`${y + 1}-03-01T12:00:00+08:00`) - 86400000));
+  const inFY = v => { const d = sgDay(v); return d >= from && d <= to; };
+  const lines = db.bank_lines.filter(l => inFY(l.at)).sort((a, b) => a.at.localeCompare(b.at));
+  const net = (b, kinds) => r2(sum(lines.filter(l => l.business === b && kinds.includes(l.kind)), l => l.money_out - l.money_in));
+  const wallet = db.payments.filter(p => String(p.ref).startsWith('PL-') && inFY(p.paid_at));
+  const paid = (...k) => r2(sum(wallet.filter(p => k.includes(p.kind)), p => p.amount));
+  const extra = db.expenses.filter(x => offBank(x) && inFY(x.at));
+  // wallet purchases for Super Shuttle that are not already counted as a payment
+  const bought = db.expenses.filter(x => x.bucket === 'supershuttle' && String(x.source_id).startsWith('pl-') && inFY(x.at) && !wallet.some(p => +p.amount === +x.amount && Math.abs(minutes(p.paid_at, x.at)) < 2));
+  const sales = healthData().all.filter(r => r.ok && inFY(r.at));
+  const add = f => r2(sum(sales, f));
+  const offOf = b => r2(sum(extra.filter(x => x.bucket === b), x => x.amount));
+  const pl = {
+    pickngo: [['Commission from food shops', add(r => r.food)], ['Delivery fees charged to customers', add(r => r.delivery_fee + r.surcharges + r.membership)],
+      ['Lalamove trips', -r2(sum(db.deliveries.filter(d => inFY(d.at)), d => d.price))], ['Drivers paid by PayNow', -paid('driver')],
+      ['Discounts and credits given', -add(r => r.discount + r.wallet)], ['Card payment fees', -add(r => r.card_fee)],
+      ['Other costs and refunds', -r2(net('pickngo', ['cost', 'refund', 'driver']) + offOf('pickngo') + paid('refund'))]],
+    supershuttle: [['Money from customers', -net('supershuttle', ['sale'])], ['Drivers', -r2(net('supershuttle', ['driver']) + paid('supershuttle'))],
+      ['Other costs and refunds', -r2(net('supershuttle', ['cost', 'refund', 'fee']) + offOf('supershuttle') + sum(bought, x => x.amount))]],
+    pantrychef: [['Money from customers', -net('pantrychef', ['sale'])], ['Costs', -r2(net('pantrychef', ['cost', 'refund', 'driver', 'fee']) + offOf('pantrychef'))]],
+    company: [['Shared company costs', -net('company', ['cost'])], ['Bank charges and rebates', -net('company', ['fee'])]]
+  };
+  const profit = Object.fromEntries(Object.entries(pl).map(([k, v]) => [k, r2(sum(v, x => x[1]))]));
+  const total = r2(sum(Object.values(profit), v => v));
+
+  // Director's money
+  const st = Object.fromEntries((db.year || []).filter(x => x.fy === String(y)).map(x => [x.name, +x.amount]));
+  const owner = st.cards_owner || 0;                       // 0 not sure, 1 your own cards, 2 company cards
+  const own = lines.filter(l => ['personal', 'transfer'].includes(l.kind));
+  const putIn = [['Food shops paid from your PayLah', paid('merchant')], ['Drivers and Super Shuttle costs from your PayLah', r2(paid('driver', 'supershuttle') + sum(bought, x => x.amount))],
+    ['Lalamove paid from your PayLah', r2(sum(db.expenses.filter(x => x.bucket === 'pickngo' && String(x.source_id).startsWith('pl-') && inFY(x.at)), x => x.amount))],
+    ['Refunds you paid from your PayLah', paid('refund')], ['Business costs paid by cash or other cards', r2(sum(extra, x => x.amount))],
+    ['Your own money put into the company bank', r2(sum(own, l => l.money_in))]];
+  const tookOut = [['Personal spending and transfers from the company bank', r2(sum(own, l => l.money_out))]];
+  if (owner === 1) tookOut.push(['Stripe money paid to your own debit cards', st.stripe_to_cards || 0]);
+  const director = r2(sum(putIn, x => x[1]) - sum(tookOut, x => x[1]));   // above 0: company owes you
+
+  // What the company owns and owes, as of today
+  const lists = owedLists(figures()), first = lines[0], lastBy = {};
+  db.bank_lines.slice().sort((a, b) => a.at.localeCompare(b.at)).forEach(l => { if (l.balance !== null) lastBy[l.account_last4 || 'now'] = +l.balance; });
+  const owns = [['Money in the bank', r2(sum(Object.values(lastBy), v => v))], ['Customers who have not paid', r2(sum(lists.toYou, x => x[1]))]];
+  if (director < 0) owns.push(['You owe the company (director’s money)', -director]);
+  const owes = lists.byYou.slice();
+  if (director > 0) owes.push(['Company owes you (director’s money)', director]);
+  const opening = first && first.balance !== null ? r2(first.balance - first.money_in + +first.money_out) : null;
+
+  const check = [];
+  if (!db.year) check.push('Stripe figures are not set up yet. Run update_19.sql once in Supabase.');
+  if (st.stripe_other) check.push(`${money(st.stripe_other)} came through Stripe for things that are not food orders (mostly invoices). It is not in the profit above. Tell your accountant which business it belongs to.`);
+  if (st.stripe_to_cards && !owner) check.push(`${money(st.stripe_to_cards)} of Stripe money went to debit cards, not to your UOB account. Choose below whose cards they are.`);
+  const unknown = paid('unknown'); if (unknown) check.push(`${money(unknown)} of PayLah payments are not identified. Answer them under Who is this?`);
+  const repaid = add(r => r.repay); if (repaid) check.push(`Evertop: ${money(repaid)} of your payments this year repaid the old debt. It is not counted as a cost. Confirm how much debt is left, as the figure under “owes” only counts orders captured from your emails.`);
+  const noTrip = sales.filter(r => r.type === 'Delivery' && r.trip === undefined).length;
+  if (noTrip) check.push(`${noTrip} delivery orders have no matching trip. All trip costs are still counted in the total.`);
+  const lastWallet = wallet.map(p => sgDay(p.paid_at)).sort().pop();
+  if (lastWallet) check.push(`Your PayLah payments go up to ${shortDate(lastWallet)}. Upload newer statements to complete the year.`);
+  check.push('Super Shuttle, PantryChef and company costs are counted when money moved. Pick & Go is counted from orders.');
+  return { y, from, to, pl, profit, total, putIn, tookOut, director, owns, owes, opening, owner, st, check, lines };
+}
+const YEAR_NAMES = { pickngo: 'Pick & Go SG', supershuttle: 'Super Shuttle', pantrychef: 'PantryChef', company: 'MAG-AMG shared costs' };
+const yearDay = d => new Date(d + 'T12:00:00+08:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const dueDates = y => [['Estimated profit (ECI) to IRAS', `31 May ${y + 1}`], ['Annual general meeting', `31 Aug ${y + 1}`], ['Annual return to ACRA', `30 Sep ${y + 1}`], ['Company tax return to IRAS', `30 Nov ${y + 2}`]];
+SCREENS.year = () => {
+  const v = yearFigures();
+  const tone = { 'k-in': COL.in, 'k-out': COL.out, 'k-up': COL.up, 'k-down': COL.down };
+  const row = (t, n, cls) => `<div class="row"><div class="lead">${t}</div><b style="color:${tone[cls] || 'inherit'}">${money(n)}</b></div>`;
+  const signed = list => list.filter(x => Math.abs(x[1]) >= 0.005).map(x => row(esc(x[0]), x[1], x[1] < 0 ? 'k-out' : 'k-in')).join('') || '<div class="row"><small>Nothing yet.</small></div>';
+  const plain = (list, cls) => list.filter(x => Math.abs(x[1]) >= 0.005).map(x => row(esc(x[0]), x[1], cls)).join('') || '<div class="row"><small>Nothing.</small></div>';
+  const foot = (t, n) => `<div class="row"><div class="lead"><b>${t}</b></div><b style="color:${n < 0 ? COL.down : COL.up}">${money(n)}</b></div>`;
+  const card = (name, html, cls = '') => `<div class="card ${cls}"><h2>${name}</h2>${html}</div>`;
+  return title('Year end', '<button data-year="download">Download for accountant</button>') +
+    `<div class="warn">Draft for your accountant, ${yearDay(v.from)} to ${yearDay(v.to)}. These are not audited accounts.</div>` + `<div class="grid">
+    ${card('Profit so far this year', Object.entries(v.profit).map(([k, n]) => row(YEAR_NAMES[k], n, n < 0 ? 'k-down' : 'k-up')).join('') + foot(v.total < 0 ? 'Loss, all together' : 'Profit, all together', v.total), 'full')}
+    ${Object.entries(v.pl).map(([k, list]) => card(YEAR_NAMES[k], signed(list) + foot(v.profit[k] < 0 ? 'Loss' : 'Profit', v.profit[k]), 'bz-' + k)).join('')}
+    ${card('Director’s money: you put in', plain(v.putIn, 'k-in') + row('<b>Total put in</b>', r2(sum(v.putIn, x => x[1])), 'k-in'))}
+    ${card('Director’s money: you took out', plain(v.tookOut, 'k-out') + row('<b>Total taken out</b>', r2(sum(v.tookOut, x => x[1])), 'k-out') +
+      row(v.director >= 0 ? '<b>Company owes you</b>' : '<b>You owe the company</b>', Math.abs(v.director), '') +
+      (v.owner === 0 && v.st.stripe_to_cards ? '<div class="row"><small>This does not count the Stripe card money yet. Choose whose cards below.</small></div>' : '') +
+      `<div class="row" style="flex-direction:column;align-items:stretch;gap:8px"><div class="lead">Whose debit cards does Stripe pay?<br><small>${money(v.st.stripe_to_cards || 0)} this year</small></div><select style="width:100%" data-cards aria-label="Whose debit cards does Stripe pay?"${db.year ? '' : ' disabled'}>${['Not sure', 'My own cards', 'Company cards'].map((t, i) => `<option value="${i}"${v.owner === i ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`)}
+    ${card('What the company has today', plain(v.owns, 'k-in') + row('<b>Total</b>', r2(sum(v.owns, x => x[1])), 'k-in') + (v.opening === null ? '' : `<div class="row"><small>Bank balance at the start of the year: ${money(v.opening)}</small></div>`))}
+    ${card('What the company owes today', plain(v.owes, 'k-out') + row('<b>Total</b>', r2(sum(v.owes, x => x[1])), 'k-out'))}
+    ${v.st.stripe_received ? card('Stripe this year', row('Customers paid through Stripe', v.st.stripe_received, 'k-in') + row('Stripe fees', v.st.stripe_fees, 'k-out') + row('Paid to your UOB account', v.st.stripe_to_bank, '') + row('Paid to debit cards', v.st.stripe_to_cards, '')) : ''}
+    ${card('Dates to file', dueDates(v.y).map(([t, d]) => `<div class="row"><div class="lead">${t}</div><b>by ${d}</b></div>`).join(''))}
+    ${card('Check before you send this', v.check.map(t => `<div class="row"><small>${esc(t)}</small></div>`).join(''), 'full')}</div>`;
+};
+function downloadYear() {
+  const v = yearFigures(), rows = [['MAG-AMG Pte Ltd: draft year-end figures'], ['From', v.from, 'To', v.to], ['Prepared', sgDay(Date.now()), 'Not audited']];
+  const block = (name, list) => rows.push([], [name], ...list.map(([k, n]) => [k, r2(n)]));
+  Object.entries(v.pl).forEach(([k, list]) => { block(YEAR_NAMES[k], list); rows.push(['Profit or loss', v.profit[k]]); });
+  rows.push([], ['All businesses: profit or loss', v.total]);
+  block('Director put in', v.putIn); block('Director took out', v.tookOut); rows.push([v.director >= 0 ? 'Company owes director' : 'Director owes company', Math.abs(v.director)]);
+  rows.push(['Stripe debit cards belong to', ['Not confirmed', 'Director', 'Company'][v.owner]]);
+  block('Company has today', v.owns); block('Company owes today', v.owes);
+  if (v.opening !== null) rows.push(['Bank balance at start of year', v.opening]);
+  if (v.st.stripe_received) block('Stripe', [['Customers paid', v.st.stripe_received], ['Fees', v.st.stripe_fees], ['Paid to UOB', v.st.stripe_to_bank], ['Paid to debit cards', v.st.stripe_to_cards], ['Not food orders', v.st.stripe_other]]);
+  rows.push([], ['Dates to file'], ...dueDates(v.y), [], ['To check'], ...v.check.map(t => [t]));
+  rows.push([], ['Every bank line this year'], ['Date', 'Who', 'What it is', 'Business', 'In S$', 'Out S$', 'Bank description'],
+    ...v.lines.map(l => [sgDay(l.at), l.party, KINDS_BANK[l.kind] || 'Needs answer', BIZ[l.business] || 'Personal', +l.money_in, +l.money_out, l.description]));
+  download(`saku-year-end-${v.y}-${v.y + 1}.csv`, '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
+}
+document.addEventListener('click', ev => { if (ev.target.closest('[data-year="download"]')) downloadYear(); });
+document.addEventListener('change', async ev => {
+  const s = ev.target.closest('[data-cards]'); if (!s) return;
+  const row = { fy: String(yearFigures().y), name: 'cards_owner', amount: +s.value };
+  try {
+    await api('year_figures?on_conflict=fy,name', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify([row]) });
+    db.year = db.year.filter(x => !(x.fy === row.fy && x.name === row.name)).concat(row);
+    draw();
+  } catch (err) { alert('Could not save: ' + err.message); }
+});
 
 // ---------- Phase 3 buttons and boxes ----------
 $.addEventListener('click', async ev => {
