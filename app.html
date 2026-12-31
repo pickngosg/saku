@@ -160,7 +160,7 @@ button.link{background:none;border:0;padding:0;color:inherit;text-decoration:und
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-30.16';
+const VERSION = '2026-12-31.17';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -256,6 +256,7 @@ function signIn(message) {
 
 // ---------- Everything the screens show ----------
 let db = null, unpaid = [], added = [];
+let loadedAt = 0;   // when the records were last fetched, shown beside Refresh
 // The side menu, in a few groups instead of one long list.
 const GROUPS = [
   { key: 'food', name: 'Pick & Go SG', icon: 'orders', items: ['health', 'pay', 'orders', 'deliveries', 'who'] },
@@ -326,6 +327,7 @@ async function load() {
     store('saku-me', { uid: myId(), role, v8, v11, hasPaidBy: d.hasPaidBy, travel: d.travel });
     unpaid = d.orders.filter(o => !o.paid_at);
     added = d.expenses.filter(x => !x.source_id);
+    loadedAt = Date.now();
     draw();
   } catch (err) {
     if (err.auth) return signIn('Please sign in again.');
@@ -381,7 +383,7 @@ const card = (title, rows, empty, extra = '') => `<div class="card ${extra}"><h2
 const line = (ic, title, notes, amount, under = '', tint = '') => `<div class="row"><div class="ic"${tint ? ` style="color:${tint};background:${tint}1F"` : ''}>${icon(ic)}</div><div class="lead"><b>${title}</b>${notes.filter(Boolean).map(n => `<small>${n}</small>`).join('')}</div><div class="amt">${amount}${under}</div></div>`;
 const tile = (ic, label, value, note = '', cls = '', href = '') => `<${href ? `a href="#${href}"` : 'div'} class="tile ${cls}"><div class="ic">${icon(ic)}</div><small>${label}</small><b class="${value.startsWith('-') ? 'neg' : ''}">${value}</b>${note ? `<small>${note}</small>` : ''}</${href ? 'a' : 'div'}>`;
 const tabs = (key, list) => `<div class="tabs">${list.map(([v, t]) => `<button data-tab="${key}:${v}" aria-pressed="${view[key] === v}">${t}</button>`).join('')}</div>`;
-const title = (name, acts = '') => `<div class="head"><h1>${name}</h1><div class="acts">${acts}<button class="light" id="refresh">Refresh</button></div></div>`;
+const title = (name, acts = '') => `<div class="head"><h1>${name}</h1><div class="acts">${acts}${loadedAt ? `<small>Updated ${sgTime(loadedAt)}</small>` : ''}<button class="light" id="refresh">Refresh</button></div></div>`;
 const addButton = () => `<button id="add">${icon('plus')} Add expense</button>`;
 
 const COL = { in: '#008C8C', out: '#D9730D', up: '#1B8A3A', down: '#C62828', count: '#54708F' };
@@ -1221,7 +1223,7 @@ async function seeReceipt(x) {
 $.addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.id === 'add') return addExpense();
-  if (b.id === 'refresh') return load();
+  if (b.id === 'refresh') { b.disabled = true; b.textContent = 'Updating…'; await load(); if (b.isConnected) { b.disabled = false; b.textContent = 'Refresh'; } return; }
   if (b.id === 'out') return signIn();
   if (b.dataset.tab) { const [k, v] = b.dataset.tab.split(':'); view[k] = v; return draw(); }
   try {
