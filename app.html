@@ -160,7 +160,7 @@ button.link{background:none;border:0;padding:0;color:inherit;text-decoration:und
 <script>
 const URL_ = 'https://gcmfautarevfcpkoijka.supabase.co';
 // Change this every time a new app.html is uploaded: it is how phones know to ask for a refresh.
-const VERSION = '2026-12-31.17';
+const VERSION = '2026-12-31.18';
 const KEY = 'sb_publishable_WHuGplX4P1AVDxH5YThgow_24OgvttE';   // public key: safe to be in the app
 const $ = document.getElementById('app');
 let session = null;
@@ -1471,11 +1471,23 @@ const tidy = t => String(t || '').replace(/ · Flight departs Not applicable/g, 
 const jobLine = b => line('biz', esc(b.customer), [esc(`${shortDate(sgDay(b.job_at))} · ${jobTime(b)} · ${CHANNELS[b.channel]} · ${BIZ[b.business]}`), esc(tidy(b.details)),
   esc(`Profit ${money(profitOf(b))}${b.driver_pay > 0 ? ' · driver ' + (b.driver || '') + ' ' + money(+b.driver_pay) + (b.driver_paid ? ' paid' : ' not paid') : ''}`)], money(+b.price),
   `<div class="links">${b.paid_at ? '<small>Paid</small>' : `<button class="light" data-job="paid:${b.id}">Paid</button>`}${b.driver_pay > 0 && !b.driver_paid ? `<button class="light" data-job="driver:${b.id}">Driver paid</button>` : ''}<button class="light" data-job="edit:${b.id}">Edit</button><button class="light" data-job="cancel:${b.id}">Cancel</button></div>`);
+// Super Shuttle money for one month, worked out from the bank lines (same sums as Reports).
+function shuttleMoney() {
+  const m = month3(), lines = db.bank_lines.filter(l => sgDay(l.at).startsWith(m)), t = books(lines, cashCosts(m)).supershuttle, result = r2(t.profit);
+  const got = lines.filter(l => l.business === 'supershuttle' && l.kind === 'sale').sort((a, b) => b.at.localeCompare(a.at));
+  const from = l => /^Stripe/.test(l.party) ? 'Stripe' : /^PayPal/.test(l.party) ? 'PayPal' : 'Bank transfer';
+  const amount = l => +l.money_in - +l.money_out;
+  const ways = ['Bank transfer', 'PayPal', 'Stripe'].map(w => { const x = got.filter(l => from(l) === w); return stat(w, w === 'Stripe' && !x.length ? 'Not separated yet' : money(sum(x, amount))); }).join('');
+  const costRows = [['Drivers', t.driver], ['Other costs', t.cost], ['Bank charges', t.fee], ['Refunds', t.refund], ['Cash or other cards', t.cash]].filter(x => x[1]).map(x => stat(x[0], money(x[1]))).join('');
+  return `<div class="acts">${monthBox()}</div><div class="tiles">${tile('earn', 'Revenue', money(t.sale), got.length + ' payment(s) in', 'hero')}${tile('pay', 'Costs', money(t.sale - t.profit))}${tile('earn', result < 0 ? 'Loss' : 'Profit', money(Math.abs(result)))}</div>
+    <small>From your bank statement. Not included yet: Super Shuttle invoices paid through Stripe, PayLah spending and shared MAG-AMG costs. Wrong payment in the list? Change it under <a href="#bank">Bank</a>.</small>
+    <div class="grid">${card('Money came in by', got.length ? ways : '', 'No money in this month.')}${card('Costs', costRows, 'No costs this month.')}${card('Payments counted as revenue', got.map(l => stat(`${shortDate(sgDay(l.at))} · ${esc(l.party)}`, money(amount(l)))).join(''), 'Nothing yet.', 'full')}</div>`;
+}
 SCREENS.trips = () => {
   if (!db.v10) return notReady10('Bookings');
   const live = db.bookings.filter(b => !b.cancelled).sort((a, b) => a.job_at.localeCompare(b.job_at)), today = sgDay(Date.now());
   const next = live.filter(b => sgDay(b.job_at) >= today), owing = live.filter(b => !b.paid_at), done = live.filter(b => b.paid_at && sgDay(b.job_at) < today).reverse();
-  return title('Bookings', '<button data-job="new:0">+ Add booking</button>') + `<div class="tiles">${tile('pay', 'Customers still owe', money(sum(owing, b => b.price)), owing.length + ' booking(s)', 'hero')}${tile('earn', 'Coming trips', String(next.length))}</div>
+  return title('Super Shuttle', '<button data-job="new:0">+ Add booking</button>') + shuttleMoney() + `<h2>Bookings</h2><div class="tiles">${tile('pay', 'Customers still owe', money(sum(owing, b => b.price)), owing.length + ' booking(s)', 'hero')}${tile('earn', 'Coming trips', String(next.length))}</div>
     <div class="grid">${card('Coming up', next.map(jobLine).join(''), 'No coming trips.', 'full')}${card('Not paid yet', owing.map(jobLine).join(''), 'Everyone has paid.', 'full')}${card('Done and paid', done.slice(0, 30).map(jobLine).join(''), 'Nothing yet.', 'full')}</div>`;
 };
 function bookingForm(b) {
